@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BellIcon, CalendarIcon, ChannelIcon } from "./icons";
 import { useUnread } from "./unread-provider";
 
-type Item = { id: string; label: string };
+type Item = { id: string; label: string; type?: string };
 
 function Badge({ count, mention }: { count: number; mention?: boolean }) {
   if (!count) return null;
@@ -41,6 +42,7 @@ export function SidebarNav({
         aria-current={active ? "page" : undefined}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${active ? "bg-black/10 dark:bg-white/15" : ""} ${unread ? "font-semibold" : ""}`}
       >
+        {item.type && <ChannelIcon type={item.type} size={14} className="inline-block shrink-0 opacity-70" />}
         <span className="truncate">{item.label}</span>
         <Badge count={unread} mention={mentions[item.id]} />
       </Link>
@@ -53,14 +55,16 @@ export function SidebarNav({
         href={`/t/${slug}/activity`}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.endsWith("/activity") ? "bg-black/10 dark:bg-white/15" : ""}`}
       >
-        <span>🔔 Activity</span>
+        <BellIcon size={14} />
+        <span>Activity</span>
         <Badge count={activity} mention />
       </Link>
       <Link
         href={`/t/${slug}/calendar`}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.includes("/calendar") ? "bg-black/10 dark:bg-white/15" : ""}`}
       >
-        <span>📅 Calendar</span>
+        <CalendarIcon size={14} />
+        <span>Calendar</span>
       </Link>
       <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Channels</h3>
       {channels.map(row)}

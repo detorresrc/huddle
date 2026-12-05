@@ -11,6 +11,7 @@ import {
 } from "@/app/chat-actions";
 import { startMeeting } from "@/app/meeting-actions";
 import { Composer } from "./composer";
+import { VideoIcon } from "./icons";
 import { MessageItem } from "./message-item";
 import { useRealtime } from "./realtime-provider";
 import { ThreadPanel } from "./thread-panel";
@@ -36,8 +37,8 @@ export function ChatView({
   initialHasMore,
 }: {
   channelId: string;
-  /** Heading text, e.g. "# general", "🔒 plans" or a person's name. */
-  channelLabel: string;
+  /** Heading content, e.g. a channel icon and name, or a person's name. */
+  channelLabel: React.ReactNode;
   composerPlaceholder: string;
   headerExtra?: React.ReactNode;
   mentionCandidates: { id: string; name: string }[];
@@ -212,7 +213,7 @@ export function ChatView({
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/15">
-          <h1 className="font-semibold">{channelLabel}</h1>
+          <h1 className="flex items-center gap-1.5 font-semibold">{channelLabel}</h1>
           <div className="flex items-center gap-3">
             {headerExtra}
             {status !== "open" && (
@@ -221,8 +222,8 @@ export function ChatView({
               </span>
             )}
             <form action={startMeeting.bind(null, channelId)}>
-              <button className="rounded-lg border border-black/15 px-3 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10">
-                📹 Start meeting
+              <button className="flex items-center gap-1.5 rounded-lg border border-black/15 px-3 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10">
+                <VideoIcon /> Start meeting
               </button>
             </form>
           </div>

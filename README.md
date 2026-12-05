@@ -10,7 +10,7 @@ Teams-style chat and video meetings. npm workspaces monorepo.
 
 ## Screenshots
 
-Taken from a headless browser with no emoji font, camera or microphone, so emoji show as empty boxes and video tiles show placeholders. A normal browser shows both.
+Taken in a headless browser with no camera or microphone, so the call shows placeholder tiles and the pre-join screen explains that no devices were found.
 
 **Channel chat with an image, reactions, a mention and the thread panel. The sidebar shows unread badges.**
 
@@ -43,6 +43,10 @@ Taken from a headless browser with no emoji font, camera or microphone, so emoji
 **Video call with in-call chat.**
 
 ![Video call with in-call chat.](docs/screenshots/09-video-call.png)
+
+**Private channel with its member list.**
+
+![Private channel with its member list.](docs/screenshots/10-private-channel.png)
 
 **Sign in.**
 

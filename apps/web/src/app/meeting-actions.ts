@@ -28,6 +28,6 @@ export async function startMeeting(channelId: string) {
     })
     .returning({ id: meetings.id });
 
-  await postMessage(user.id, channelId, `📹 ${user.name} started a meeting. Join: /m/${meeting.id}`);
+  await postMessage(user.id, channelId, `${user.name} started a meeting. Join: /m/${meeting.id}`);
   redirect(`/m/${meeting.id}`);
 }

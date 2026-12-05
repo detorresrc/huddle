@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { MessageDTO } from "@huddle/shared/events";
 import { Composer } from "./composer";
+import { CloseIcon } from "./icons";
 import { MessageItem } from "./message-item";
 
 export function ThreadPanel({
@@ -37,7 +38,7 @@ export function ThreadPanel({
     <aside aria-label="Thread" className="flex w-96 shrink-0 flex-col border-l border-black/10 dark:border-white/15">
       <header className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/15">
         <h2 className="font-semibold">Thread</h2>
-        <button onClick={onClose} aria-label="Close thread" className="px-2 opacity-70 hover:opacity-100">✕</button>
+        <button onClick={onClose} aria-label="Close thread" className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><CloseIcon size={18} /></button>
       </header>
       <ul className="flex-1 space-y-1 overflow-y-auto p-2">
         {loading && messages.length === 0 && <li className="p-3 text-sm opacity-60">Loading…</li>}

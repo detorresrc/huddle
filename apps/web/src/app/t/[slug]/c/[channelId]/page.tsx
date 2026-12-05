@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ChannelMembers } from "@/components/channel-members";
 import { ChatView } from "@/components/chat-view";
+import { ChannelIcon } from "@/components/icons";
 import { getDmPartnerName, listAddableMembers, listChannelMembers, listTeamMembers } from "@/lib/channels";
 import { listChannelMessages } from "@/lib/messages";
 import { getChannelInTeam, getMembership, requireUser } from "@/lib/session";
@@ -20,7 +21,11 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
 
   const { messages, hasMore } = await listChannelMessages(channel.id);
 
-  let label = `# ${channel.name}`;
+  let label: React.ReactNode = (
+    <>
+      <ChannelIcon type="public" /> {channel.name}
+    </>
+  );
   let placeholder = `Message #${channel.name}`;
   let headerExtra: React.ReactNode;
   let mentionable: { id: string; name: string }[] = [];
@@ -35,7 +40,11 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
       listChannelMembers(channel.id),
       listAddableMembers(membership.team.id, channel.id),
     ]);
-    label = `🔒 ${channel.name}`;
+    label = (
+      <>
+        <ChannelIcon type="private" /> {channel.name}
+      </>
+    );
     mentionable = members.filter((m) => m.id !== user.id);
     headerExtra = <ChannelMembers slug={slug} channelId={channel.id} members={members} candidates={candidates} />;
   }

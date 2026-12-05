@@ -49,7 +49,7 @@ export default async function TeamLayout({
 
         <SidebarNav
           slug={slug}
-          channels={list.map((c) => ({ id: c.id, label: `${c.type === "private" ? "🔒" : "#"} ${c.name}` }))}
+          channels={list.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
           dms={dms.map((d) => ({ id: d.id, label: d.partnerName }))}
         />
 

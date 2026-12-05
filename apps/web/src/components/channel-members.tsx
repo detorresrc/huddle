@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { addChannelMember, leaveChannel } from "@/app/channel-actions";
+import { UsersIcon } from "./icons";
 
 export function ChannelMembers({
   slug,
@@ -22,9 +23,10 @@ export function ChannelMembers({
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="rounded-lg border border-black/15 px-3 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+        aria-label={`Members (${members.length})`}
+        className="flex items-center gap-1.5 rounded-lg border border-black/15 px-3 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
       >
-        👥 {members.length}
+        <UsersIcon /> {members.length}
       </button>
       {open && (
         <div role="dialog" aria-label="Channel members" className="absolute right-0 top-9 z-20 w-72 space-y-3 rounded-lg border border-black/10 bg-background p-3 shadow-lg dark:border-white/20">

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type FileDTO } from "@huddle/shared/events";
 import { formatSize, uploadFile } from "@/lib/upload";
+import { CloseIcon, PaperclipIcon } from "./icons";
 
 type Person = { id: string; name: string };
 
@@ -132,11 +133,12 @@ export function Composer({
         <ul aria-label="Attachments" className="mb-2 flex flex-wrap gap-2">
           {pending.map((p) => (
             <li key={p.key} className={`flex items-center gap-2 rounded-lg border px-2 py-1 text-xs ${p.error ? "border-red-500" : "border-black/15 dark:border-white/20"}`}>
-              <span className="max-w-40 truncate" title={p.name}>📎 {p.name}</span>
+              <PaperclipIcon size={14} className="inline-block shrink-0 opacity-60" />
+              <span className="max-w-40 truncate" title={p.name}>{p.name}</span>
               <span className="opacity-60">
                 {p.error ? p.error : p.file ? formatSize(p.size) : `${Math.round(p.progress * 100)}%`}
               </span>
-              <button type="button" onClick={() => removePending(p)} aria-label={`Remove ${p.name}`} className="opacity-60 hover:opacity-100">✕</button>
+              <button type="button" onClick={() => removePending(p)} aria-label={`Remove ${p.name}`} className="opacity-60 hover:opacity-100"><CloseIcon size={14} /></button>
             </li>
           ))}
         </ul>
@@ -200,7 +202,7 @@ export function Composer({
       />
       <div className="mt-1 flex items-center justify-between text-xs">
         <span className="flex items-center gap-3">
-          <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="text-base opacity-70 hover:opacity-100">📎</button>
+          <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><PaperclipIcon size={18} /></button>
           <span className="opacity-50">Enter to send, Shift+Enter for a new line, @ to mention</span>
         </span>
         {error && <span role="alert" className="text-red-600">{error}</span>}

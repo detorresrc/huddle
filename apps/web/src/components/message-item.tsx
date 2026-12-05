@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { INLINE_IMAGE_TYPES, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
 import { formatSize } from "@/lib/upload";
+import { FileIcon, ReplyIcon, SmileIcon } from "./icons";
 
 // Only http(s) links and in-app meeting links become clickable.
 const LINK_RE = /(https?:\/\/[^\s<]+|\/m\/[0-9a-f-]{36})/g;
@@ -60,7 +61,7 @@ export function MessageItem({
                   href={`/api/files/${f.id}?download=1`}
                   className="flex items-center gap-2 rounded-lg border border-black/15 px-3 py-2 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
                 >
-                  <span aria-hidden>📄</span>
+                  <FileIcon size={18} className="inline-block shrink-0 opacity-70" />
                   <span className="max-w-48 truncate">{f.name}</span>
                   <span className="text-xs opacity-60">{formatSize(f.size)}</span>
                 </a>
@@ -95,9 +96,9 @@ export function MessageItem({
       )}
 
       <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
-        <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="px-1">☺</button>
+        <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>
         {onOpenThread && (
-          <button aria-label="Reply in thread" onClick={() => onOpenThread(message)} className="px-1">💬</button>
+          <button aria-label="Reply in thread" onClick={() => onOpenThread(message)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><ReplyIcon /></button>
         )}
       </div>
 

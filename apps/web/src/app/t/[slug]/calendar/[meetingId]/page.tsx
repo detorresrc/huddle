@@ -3,12 +3,18 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { cancelScheduledMeeting } from "@/app/calendar-actions";
 import { ConfirmButton } from "@/components/confirm-button";
+import { CheckCircleIcon, ClockIcon, HelpCircleIcon, XCircleIcon } from "@/components/icons";
 import { LocalTimeRange } from "@/components/local-time";
 import { RsvpButtons } from "@/components/rsvp-buttons";
 import { getMeetingDetail } from "@/lib/calendar";
 import { getMembership, requireUser } from "@/lib/session";
 
-const STATUS: Record<string, string> = { accepted: "✅ Accepted", declined: "❌ Declined", tentative: "❔ Maybe", pending: "⏳ No reply" };
+const STATUS: Record<string, { label: string; icon: React.ReactNode; className: string }> = {
+  accepted: { label: "Accepted", icon: <CheckCircleIcon size={14} />, className: "text-green-700 dark:text-green-400" },
+  declined: { label: "Declined", icon: <XCircleIcon size={14} />, className: "text-red-700 dark:text-red-400" },
+  tentative: { label: "Maybe", icon: <HelpCircleIcon size={14} />, className: "text-amber-700 dark:text-amber-400" },
+  pending: { label: "No reply", icon: <ClockIcon size={14} />, className: "opacity-70" },
+};
 
 export default async function MeetingDetailPage({ params }: { params: Promise<{ slug: string; meetingId: string }> }) {
   const { slug, meetingId } = await params;
@@ -58,7 +64,11 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
             {attendees.map((a) => (
               <li key={a.id} className="flex items-center justify-between rounded px-2 py-1 odd:bg-black/5 dark:odd:bg-white/5">
                 <span>{a.name}{a.id === meeting.createdBy ? " (organizer)" : ""}</span>
-                <span className="opacity-70">{a.id === meeting.createdBy ? "" : STATUS[a.status]}</span>
+                {a.id !== meeting.createdBy && (
+                  <span className={`flex items-center gap-1 ${STATUS[a.status].className}`}>
+                    {STATUS[a.status].icon} {STATUS[a.status].label}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
