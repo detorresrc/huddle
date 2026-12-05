@@ -9,6 +9,7 @@ import {
   sendMessage,
   toggleReaction,
 } from "@/app/chat-actions";
+import { startMeeting } from "@/app/meeting-actions";
 import { Composer } from "./composer";
 import { MessageItem } from "./message-item";
 import { useRealtime } from "./realtime-provider";
@@ -205,11 +206,18 @@ export function ChatView({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/15">
           <h1 className="font-semibold"># {channelName}</h1>
-          {status !== "open" && (
-            <span className="text-xs text-amber-600" role="status">
-              {status === "connecting" ? "Connecting…" : "Offline, reconnecting…"}
-            </span>
-          )}
+          <div className="flex items-center gap-3">
+            {status !== "open" && (
+              <span className="text-xs text-amber-600" role="status">
+                {status === "connecting" ? "Connecting…" : "Offline, reconnecting…"}
+              </span>
+            )}
+            <form action={startMeeting.bind(null, channelId)}>
+              <button className="rounded-lg border border-black/15 px-3 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10">
+                📹 Start meeting
+              </button>
+            </form>
+          </div>
         </header>
 
         <ul

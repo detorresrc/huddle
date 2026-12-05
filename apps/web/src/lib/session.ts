@@ -10,10 +10,10 @@ export async function getSession() {
   return auth.api.getSession({ headers: await headers() });
 }
 
-/** Returns the signed-in user or redirects to /login. */
-export async function requireUser() {
+/** Returns the signed-in user or redirects to /login (optionally coming back to `returnTo`). */
+export async function requireUser(returnTo?: string) {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) redirect(returnTo ? `/login?next=${encodeURIComponent(returnTo)}` : "/login");
   return session.user;
 }
 

@@ -3,6 +3,21 @@
 import { useState } from "react";
 import { REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
 
+// Only http(s) links and in-app meeting links become clickable.
+const LINK_RE = /(https?:\/\/[^\s<]+|\/m\/[0-9a-f-]{36})/g;
+
+function renderBody(body: string) {
+  return body.split(LINK_RE).map((part, i) =>
+    i % 2 === 1 ? (
+      <a key={i} href={part} className="text-blue-600 underline" target={part.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
@@ -27,7 +42,7 @@ export function MessageItem({
         <span className="font-medium">{message.authorName}</span>
         <time className="text-xs opacity-50" dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
+      <p className="whitespace-pre-wrap break-words text-sm">{renderBody(message.body)}</p>
 
       {(chips.length > 0 || message.replyCount > 0) && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5">

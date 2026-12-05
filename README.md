@@ -25,4 +25,5 @@ npm run dev:web
 - `next build` needs `DATABASE_URL` set because routes import the database module.
 - Auth: Better Auth (email and password). Teams are joined through the invite link shown to owners and admins (`/join/<code>`).
 - Chat: messages are written to Postgres by server actions, then pushed to the gateway (`/publish`). Browsers open `/ws` with a 60-second signed ticket from `/api/realtime/ticket`; every subscription is checked against team/channel membership. On reconnect the client refetches recent messages to fill gaps.
+- Meetings: "Start meeting" in a channel creates a LiveKit room, posts a join link in the channel, and opens `/m/<id>`. The server mints a 1-hour LiveKit token only for members who can access the meeting's channel. In-call chat uses LiveKit data channels and is not stored. Run LiveKit locally with `livekit-server --dev` (or the dev compose file).
 - Channels are public within a team for now. Private channels and DMs come with the chat step.

@@ -11,8 +11,12 @@
   "dependencies": {
     "@huddle/db": "^0.1.0",
     "@huddle/shared": "^0.1.0",
+    "@livekit/components-react": "^2.9.26",
+    "@livekit/components-styles": "^1.2.0",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",
+    "livekit-client": "^2.26.2",
+    "livekit-server-sdk": "^2.20.1",
     "next": "16.5.0",
     "postgres": "^3.4.10",
     "react": "19.3.1",
