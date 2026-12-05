@@ -1,0 +1,16 @@
+# DOMAIN is passed in by docker compose. Caddy gets and renews HTTPS certificates itself.
+# DNS needed: an A/AAAA record for DOMAIN and for lk.DOMAIN, both pointing at this server.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Browser WebSocket for chat. Only /ws is exposed; the gateway's /publish stays internal.
+	@ws path /ws
+	reverse_proxy @ws realtime:4001
+
+	reverse_proxy web:3000
+}
+
+lk.{$DOMAIN} {
+	reverse_proxy livekit:7880
+}

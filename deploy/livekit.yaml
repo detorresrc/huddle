@@ -1,0 +1,8 @@
+# API keys come from the LIVEKIT_KEYS environment variable (see docker-compose.prod.yml).
+port: 7880
+log_level: info
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  # Detect the server's public IP and advertise it to clients.
+  use_external_ip: true

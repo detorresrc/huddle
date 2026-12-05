@@ -1,0 +1,90 @@
+# Production stack. From the repo root:
+#   deploy/gen-env.sh yourdomain.com          # writes deploy/.env with random secrets
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+name: huddle
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://huddle:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in deploy/.env}@postgres:5432/huddle
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN must be set in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, realtime, livekit]
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: huddle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in deploy/.env}
+      POSTGRES_DB: huddle
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U huddle -d huddle"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: migrate }
+    restart: "no"
+    environment: *app-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: web }
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET must be set in deploy/.env}
+      BETTER_AUTH_URL: https://${DOMAIN:?DOMAIN must be set in deploy/.env}
+      REALTIME_INTERNAL_URL: http://realtime:4001
+      REALTIME_INTERNAL_SECRET: ${REALTIME_INTERNAL_SECRET:?REALTIME_INTERNAL_SECRET must be set in deploy/.env}
+      REALTIME_PUBLIC_URL: wss://${DOMAIN:?DOMAIN must be set in deploy/.env}/ws
+      LIVEKIT_PUBLIC_URL: wss://lk.${DOMAIN:?DOMAIN must be set in deploy/.env}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in deploy/.env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in deploy/.env}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  realtime:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: realtime }
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      REALTIME_PORT: "4001"
+      REALTIME_INTERNAL_SECRET: ${REALTIME_INTERNAL_SECRET:?REALTIME_INTERNAL_SECRET must be set in deploy/.env}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in deploy/.env}: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in deploy/.env}"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      # Media. These must be reachable from the internet (see deploy/README.md).
+      - "7881:7881"        # WebRTC over TCP (fallback when UDP is blocked)
+      - "7882:7882/udp"    # WebRTC over UDP (single multiplexed port)
+    # Signaling (7880) is only reachable through Caddy at lk.${DOMAIN:?DOMAIN must be set in deploy/.env}.
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

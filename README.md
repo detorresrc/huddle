@@ -6,7 +6,7 @@ Teams-style chat and video meetings. npm workspaces monorepo.
 - `apps/realtime`: Node WebSocket gateway (`ws`) for chat, reactions, typing, notifications
 - `packages/shared`: event types and the WebSocket ticket helper shared by web and realtime
 - `packages/db`: Drizzle schema and migrations (Postgres)
-- `deploy/`: Docker Compose files
+- `deploy/`: Dockerfile, production Compose stack (see `deploy/README.md`), dev Compose file
 
 ## Develop
 
