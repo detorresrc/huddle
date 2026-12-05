@@ -1,0 +1,353 @@
+import { relations } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+/* -------------------------------------------------------------------------- */
+/* Auth tables (shape expected by Better Auth's drizzle adapter)              */
+/* -------------------------------------------------------------------------- */
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const session = pgTable("session", {
+  id: text("id").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  token: text("token").notNull().unique(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const account = pgTable("account", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const verification = pgTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* -------------------------------------------------------------------------- */
+/* Teams and channels                                                         */
+/* -------------------------------------------------------------------------- */
+
+export const teamRole = pgEnum("team_role", ["owner", "admin", "member"]);
+
+export const teams = pgTable("teams", {
+  id: id(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  createdBy: text("created_by")
+    .notNull()
+    .references(() => user.id),
+  createdAt: createdAt(),
+});
+
+export const teamMembers = pgTable(
+  "team_members",
+  {
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: teamRole("role").notNull().default("member"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
+);
+
+export const channelType = pgEnum("channel_type", ["public", "private", "dm"]);
+
+/** A channel also holds DMs (type = "dm"). DMs live inside a team. */
+export const channels = pgTable(
+  "channels",
+  {
+    id: id(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    topic: text("topic"),
+    type: channelType("type").notNull().default("public"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Names are unique per team for non-DM channels. DM names are generated ids.
+    uniqueIndex("channels_team_name_idx").on(t.teamId, t.name),
+  ],
+);
+
+export const channelMembers = pgTable(
+  "channel_members",
+  {
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channels.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    lastReadAt: timestamp("last_read_at", { withTimezone: true }).notNull().defaultNow(),
+    muted: boolean("muted").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.userId] }), index("channel_members_user_idx").on(t.userId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Messages, threads, reactions, files                                        */
+/* -------------------------------------------------------------------------- */
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channels.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id),
+    body: text("body").notNull(),
+    /** Set on replies. Points at the root message of the thread (one level deep). */
+    threadRootId: uuid("thread_root_id"),
+    /** Set when the message was posted inside a meeting's chat. */
+    meetingId: uuid("meeting_id"),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("messages_channel_created_idx").on(t.channelId, t.createdAt),
+    index("messages_thread_idx").on(t.threadRootId, t.createdAt),
+  ],
+);
+
+export const reactions = pgTable(
+  "reactions",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })],
+);
+
+export const files = pgTable(
+  "files",
+  {
+    id: id(),
+    /** Object key in storage (local disk path or S3/MinIO key). */
+    storageKey: text("storage_key").notNull().unique(),
+    name: text("name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    size: bigint("size", { mode: "number" }).notNull(),
+    uploadedBy: text("uploaded_by")
+      .notNull()
+      .references(() => user.id),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "cascade" }),
+    /** Null until the upload is attached to a posted message. */
+    messageId: uuid("message_id").references(() => messages.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("files_message_idx").on(t.messageId), index("files_channel_idx").on(t.channelId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Meetings and calendar                                                      */
+/* -------------------------------------------------------------------------- */
+
+export const rsvpStatus = pgEnum("rsvp_status", ["pending", "accepted", "declined", "tentative"]);
+
+export const meetings = pgTable(
+  "meetings",
+  {
+    id: id(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** Optional: meeting is tied to a channel (e.g. a channel huddle). */
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    /** LiveKit room name. Defaults to the meeting id. */
+    roomName: text("room_name").notNull().unique(),
+    /** Null start/end means an instant meeting. */
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("meetings_team_starts_idx").on(t.teamId, t.startsAt)],
+);
+
+export const meetingAttendees = pgTable(
+  "meeting_attendees",
+  {
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: rsvpStatus("status").notNull().default("pending"),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.userId] })],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Notifications                                                              */
+/* -------------------------------------------------------------------------- */
+
+export const notificationType = pgEnum("notification_type", [
+  "mention",
+  "dm",
+  "thread_reply",
+  "reaction",
+  "meeting_invite",
+  "meeting_starting",
+]);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: notificationType("type").notNull(),
+    /** Free-form JSON payload: ids and preview text for the UI. */
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notifications_user_created_idx").on(t.userId, t.createdAt)],
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Relations                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export const teamsRelations = relations(teams, ({ many }) => ({
+  members: many(teamMembers),
+  channels: many(channels),
+  meetings: many(meetings),
+}));
+
+export const teamMembersRelations = relations(teamMembers, ({ one }) => ({
+  team: one(teams, { fields: [teamMembers.teamId], references: [teams.id] }),
+  user: one(user, { fields: [teamMembers.userId], references: [user.id] }),
+}));
+
+export const channelsRelations = relations(channels, ({ one, many }) => ({
+  team: one(teams, { fields: [channels.teamId], references: [teams.id] }),
+  members: many(channelMembers),
+  messages: many(messages),
+}));
+
+export const channelMembersRelations = relations(channelMembers, ({ one }) => ({
+  channel: one(channels, { fields: [channelMembers.channelId], references: [channels.id] }),
+  user: one(user, { fields: [channelMembers.userId], references: [user.id] }),
+}));
+
+export const messagesRelations = relations(messages, ({ one, many }) => ({
+  channel: one(channels, { fields: [messages.channelId], references: [channels.id] }),
+  author: one(user, { fields: [messages.authorId], references: [user.id] }),
+  reactions: many(reactions),
+  files: many(files),
+}));
+
+export const reactionsRelations = relations(reactions, ({ one }) => ({
+  message: one(messages, { fields: [reactions.messageId], references: [messages.id] }),
+  user: one(user, { fields: [reactions.userId], references: [user.id] }),
+}));
+
+export const filesRelations = relations(files, ({ one }) => ({
+  message: one(messages, { fields: [files.messageId], references: [messages.id] }),
+  uploader: one(user, { fields: [files.uploadedBy], references: [user.id] }),
+}));
+
+export const meetingsRelations = relations(meetings, ({ one, many }) => ({
+  team: one(teams, { fields: [meetings.teamId], references: [teams.id] }),
+  attendees: many(meetingAttendees),
+}));
+
+export const meetingAttendeesRelations = relations(meetingAttendees, ({ one }) => ({
+  meeting: one(meetings, { fields: [meetingAttendees.meetingId], references: [meetings.id] }),
+  user: one(user, { fields: [meetingAttendees.userId], references: [user.id] }),
+}));
+
+export type User = typeof user.$inferSelect;
+export type Team = typeof teams.$inferSelect;
+export type Channel = typeof channels.$inferSelect;
+export type Message = typeof messages.$inferSelect;
+export type Meeting = typeof meetings.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;

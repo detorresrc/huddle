@@ -1,0 +1,11 @@
+{
+  "name": "huddle",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:web": "bun --filter @huddle/web dev",
+    "dev:realtime": "bun --filter @huddle/realtime dev",
+    "db:generate": "bun --filter @huddle/db generate",
+    "db:migrate": "bun --filter @huddle/db migrate"
+  }
+}
