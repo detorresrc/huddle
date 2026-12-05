@@ -1,5 +1,5 @@
 {
-  "id": "14475150-f5c7-499e-9e39-1bcaa8535a06",
+  "id": "eefe2791-250f-4497-806d-8b577538eb01",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1260,6 +1260,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "invite_code": {
+          "name": "invite_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -1297,6 +1303,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "slug"
+          ]
+        },
+        "teams_invite_code_unique": {
+          "name": "teams_invite_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "invite_code"
           ]
         }
       },

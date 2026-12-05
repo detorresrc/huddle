@@ -80,6 +80,8 @@ export const teams = pgTable("teams", {
   id: id(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
+  /** Secret code used in invite links: /join/<inviteCode>. */
+  inviteCode: text("invite_code").notNull().unique(),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),
