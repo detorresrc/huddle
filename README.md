@@ -1,0 +1,76 @@
+# Huddle
+
+Teams-style chat and video meetings. npm workspaces monorepo.
+
+- `apps/web`: Next.js app (UI, API routes, LiveKit token endpoint)
+- `apps/realtime`: Node WebSocket gateway (`ws`) for chat, reactions, typing, notifications
+- `packages/shared`: event types and the WebSocket ticket helper shared by web and realtime
+- `packages/db`: Drizzle schema and migrations (Postgres)
+- `deploy/`: Dockerfile, production Compose stack (see `deploy/README.md`), dev Compose file
+
+## Screenshots
+
+Taken in a headless browser with no camera or microphone, so the call shows placeholder tiles and the pre-join screen explains that no devices were found.
+
+**Channel chat with an image, reactions, a mention and the thread panel. The sidebar shows unread badges.**
+
+![Channel chat with an image, reactions, a mention and the thread panel. The sidebar shows unread badges.](docs/screenshots/02-chat-thread.png)
+
+**Direct message.**
+
+![Direct message.](docs/screenshots/03-direct-message.png)
+
+**Activity feed: invites, replies, mentions and reactions.**
+
+![Activity feed: invites, replies, mentions and reactions.](docs/screenshots/05-activity.png)
+
+**Calendar month view and upcoming meetings.**
+
+![Calendar month view and upcoming meetings.](docs/screenshots/07-calendar.png)
+
+**Scheduling a meeting.**
+
+![Scheduling a meeting.](docs/screenshots/04-schedule-meeting.png)
+
+**Meeting details with attendee responses.**
+
+![Meeting details with attendee responses.](docs/screenshots/06-meeting-detail.png)
+
+**Pre-join screen for a call.**
+
+![Pre-join screen for a call.](docs/screenshots/08-prejoin.png)
+
+**Video call with in-call chat.**
+
+![Video call with in-call chat.](docs/screenshots/09-video-call.png)
+
+**Private channel with its member list.**
+
+![Private channel with its member list.](docs/screenshots/10-private-channel.png)
+
+**Sign in.**
+
+![Sign in.](docs/screenshots/01-login.png)
+
+## Develop
+
+```sh
+cp .env.example .env
+docker compose -f deploy/docker-compose.dev.yml up -d   # Postgres + LiveKit (dev mode)
+npm install
+npm run db:migrate
+npm run dev:realtime
+npm run dev:web
+```
+
+## Notes
+
+- One `.env` at the repo root is shared by the web app, realtime gateway and db package.
+- `next build` needs `DATABASE_URL` set because routes import the database module.
+- Auth: Better Auth (email and password). Teams are joined through the invite link shown to owners and admins (`/join/<code>`).
+- Chat: messages are written to Postgres by server actions, then pushed to the gateway (`/publish`). Browsers open `/ws` with a 60-second signed ticket from `/api/realtime/ticket`; every subscription is checked against team/channel membership. On reconnect the client refetches recent messages to fill gaps.
+- Meetings: "Start meeting" in a channel creates a LiveKit room, posts a join link in the channel, and opens `/m/<id>`. The server mints a 1-hour LiveKit token only for members who can access the meeting's channel. In-call chat uses LiveKit data channels and is not stored. Run LiveKit locally with `livekit-server --dev` (or the dev compose file).
+- Channels: public (all team members), private (members only, any member can add team members) and one-to-one DMs. Access is checked in `canAccessChannel` for pages, server actions and WebSocket subscriptions. When a user is added to a channel or a DM is started, the server sends `channels.changed` on `user:<id>` and the sidebar refreshes.
+- Notifications: unread badges per channel/DM come from `channel_members.last_read_at` (opening a channel marks it read). The server fans each new message out on `user:<id>` topics (`message.notify`), stores mentions, thread replies and reactions in `notifications` (shown at `/t/<slug>/activity`), and sends web push for DMs, mentions and replies. VAPID keys are generated on first use and stored in the `app_settings` table. Mentions are `@Full Name` with composer autocomplete.
+- Files: the 📎 button (or drag and drop) uploads up to 10 files per message, streamed to `uploads/` under the web app's working directory (a Docker volume in production). Limit: `MAX_UPLOAD_MB` (default 25). Files are served from `/api/files/<id>` only to people who can access the channel. Only PNG/JPEG/GIF/WebP whose bytes match are shown inline; all else is an attachment with `nosniff` and a sandbox CSP. Unattached uploads older than a day are removed on the uploader's next upload.
+- Calendar: `/t/<slug>/calendar` shows a month grid and upcoming list of scheduled meetings you organize or were invited to. Organizers schedule, edit and cancel; invitees answer Accept / Maybe / Decline (answers reset when the time changes). Invites, updates and cancellations go to the activity feed and web push. Each meeting has an `.ics` download. Scheduled meetings are invite-only: the join page and LiveKit token are refused to anyone not invited. A loop started from `instrumentation.ts` checks every 30 seconds and sends a "starts soon" reminder 10 minutes ahead; claiming is atomic in Postgres, so several app instances do not send duplicates.

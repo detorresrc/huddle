@@ -1,0 +1,65 @@
+import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { z } from "zod";
+import { canAccessChannel, files } from "@huddle/db";
+import { db } from "@/lib/db";
+import { cleanupOrphans, sanitizeFileName, sniffImageType, toFileDTO } from "@/lib/files";
+import { getSession } from "@/lib/session";
+import { maxUploadBytes, readHead, removeFile, saveStream, TooLargeError } from "@/lib/storage";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Uploads one file. The request body is the raw file; the name is sent in the
+ * `x-file-name` header (URI-encoded). The file stays unattached until a message uses it.
+ */
+export async function POST(req: Request, { params }: { params: Promise<{ channelId: string }> }) {
+  const session = await getSession();
+  if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
+
+  const { channelId } = await params;
+  if (!z.uuid().safeParse(channelId).success || !(await canAccessChannel(db, session.user.id, channelId))) {
+    return Response.json({ error: "not found" }, { status: 404 });
+  }
+
+  const max = maxUploadBytes();
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > max) return Response.json({ error: `File is larger than ${max / 1024 / 1024} MB` }, { status: 413 });
+  if (!req.body) return Response.json({ error: "empty upload" }, { status: 400 });
+
+  let name: string;
+  try {
+    name = sanitizeFileName(decodeURIComponent(req.headers.get("x-file-name") ?? ""));
+  } catch {
+    return Response.json({ error: "invalid file name" }, { status: 400 });
+  }
+
+  const key = randomUUID();
+  let size: number;
+  try {
+    size = await saveStream(key, Readable.fromWeb(req.body as import("node:stream/web").ReadableStream), max);
+  } catch (err) {
+    if (err instanceof TooLargeError) {
+      return Response.json({ error: `File is larger than ${max / 1024 / 1024} MB` }, { status: 413 });
+    }
+    console.error("upload failed", err);
+    return Response.json({ error: "upload failed" }, { status: 500 });
+  }
+  if (size === 0) {
+    await removeFile(key);
+    return Response.json({ error: "empty file" }, { status: 400 });
+  }
+
+  // Trust an image type only if the content matches it.
+  const claimed = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const sniffed = sniffImageType(await readHead(key));
+  const mimeType = sniffed ?? (claimed.startsWith("image/") || !claimed ? "application/octet-stream" : claimed.slice(0, 100));
+
+  const [row] = await db
+    .insert(files)
+    .values({ storageKey: key, name, mimeType, size, uploadedBy: session.user.id, channelId })
+    .returning();
+
+  void cleanupOrphans(session.user.id).catch((e) => console.error("orphan cleanup failed", e));
+  return Response.json({ file: toFileDTO(row) }, { status: 201 });
+}
