@@ -30,6 +30,7 @@ export function ChatView({
   channelLabel,
   composerPlaceholder,
   headerExtra,
+  mentionCandidates,
   currentUser,
   initialMessages,
   initialHasMore,
@@ -39,6 +40,7 @@ export function ChatView({
   channelLabel: string;
   composerPlaceholder: string;
   headerExtra?: React.ReactNode;
+  mentionCandidates: { id: string; name: string }[];
   currentUser: { id: string; name: string };
   initialMessages: MessageDTO[];
   initialHasMore: boolean;
@@ -256,6 +258,7 @@ export function ChatView({
         <Composer
           placeholder={composerPlaceholder}
           onSend={handleSend}
+          mentionCandidates={mentionCandidates}
           onTyping={() => send({ type: "typing", topic: channelTopic(channelId) })}
         />
       </div>
@@ -269,6 +272,7 @@ export function ChatView({
           onClose={() => setThread(null)}
           onReact={handleReact}
           onSend={handleThreadSend}
+          mentionCandidates={mentionCandidates}
           onTyping={() => send({ type: "typing", topic: channelTopic(channelId), threadRootId: thread.root.id })}
         />
       )}

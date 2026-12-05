@@ -40,7 +40,7 @@ export function MessageItem({
     <li className="group relative rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" data-message-id={message.id}>
       <div className="flex items-baseline gap-2">
         <span className="font-medium">{message.authorName}</span>
-        <time className="text-xs opacity-50" dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
+        <time className="text-xs opacity-50" dateTime={message.createdAt} suppressHydrationWarning>{formatTime(message.createdAt)}</time>
       </div>
       <p className="whitespace-pre-wrap break-words text-sm">{renderBody(message.body)}</p>
 

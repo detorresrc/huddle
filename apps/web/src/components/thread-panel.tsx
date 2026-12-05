@@ -14,6 +14,7 @@ export function ThreadPanel({
   onReact,
   onSend,
   onTyping,
+  mentionCandidates,
 }: {
   messages: MessageDTO[];
   loading: boolean;
@@ -23,6 +24,7 @@ export function ThreadPanel({
   onReact: (messageId: string, emoji: string) => void;
   onSend: (body: string) => Promise<string | undefined>;
   onTyping: () => void;
+  mentionCandidates: { id: string; name: string }[];
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -45,7 +47,7 @@ export function ThreadPanel({
       <p className="h-5 px-4 text-xs opacity-60" aria-live="polite">
         {typingNames.length > 0 && `${typingNames.join(", ")} ${typingNames.length > 1 ? "are" : "is"} typing…`}
       </p>
-      <Composer placeholder="Reply…" onSend={onSend} onTyping={onTyping} />
+      <Composer placeholder="Reply…" onSend={onSend} onTyping={onTyping} mentionCandidates={mentionCandidates} />
     </aside>
   );
 }

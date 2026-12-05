@@ -1,0 +1,65 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useUnread } from "./unread-provider";
+
+type Item = { id: string; label: string };
+
+function Badge({ count, mention }: { count: number; mention?: boolean }) {
+  if (!count) return null;
+  return (
+    <span
+      aria-label={`${count} unread`}
+      className={`ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-white ${mention ? "bg-red-600" : "bg-blue-600"}`}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+export function SidebarNav({
+  slug,
+  channels,
+  dms,
+}: {
+  slug: string;
+  channels: Item[];
+  dms: Item[];
+}) {
+  const pathname = usePathname();
+  const { counts, mentions, activity } = useUnread();
+
+  const row = (item: Item) => {
+    const href = `/t/${slug}/c/${item.id}`;
+    const active = pathname === href;
+    const unread = counts[item.id] ?? 0;
+    return (
+      <Link
+        key={item.id}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${active ? "bg-black/10 dark:bg-white/15" : ""} ${unread ? "font-semibold" : ""}`}
+      >
+        <span className="truncate">{item.label}</span>
+        <Badge count={unread} mention={mentions[item.id]} />
+      </Link>
+    );
+  };
+
+  return (
+    <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Channels">
+      <Link
+        href={`/t/${slug}/activity`}
+        className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.endsWith("/activity") ? "bg-black/10 dark:bg-white/15" : ""}`}
+      >
+        <span>🔔 Activity</span>
+        <Badge count={activity} mention />
+      </Link>
+      <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Channels</h3>
+      {channels.map(row)}
+      <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Direct messages</h3>
+      {dms.map(row)}
+    </nav>
+  );
+}

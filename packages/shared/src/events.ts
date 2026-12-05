@@ -21,7 +21,18 @@ export type ChannelEvent =
   | { type: "reaction.updated"; messageId: string; reactions: ReactionSummary }
   | { type: "typing"; userId: string; userName: string; threadRootId?: string | null }
   /** Sent on `user:<id>`: the user's channel list changed (added to a channel, new DM). */
-  | { type: "channels.changed" };
+  | { type: "channels.changed" }
+  /** Sent on `user:<id>`: a message was posted in a channel the user can see. */
+  | {
+      type: "message.notify";
+      channelId: string;
+      authorId: string;
+      authorName: string;
+      preview: string;
+      mention: boolean;
+    }
+  /** Sent on `user:<id>`: the activity feed changed; `unread` is the new unread count. */
+  | { type: "notification.created"; unread: number };
 
 /** Messages sent from the browser to the gateway. */
 export type ClientMessage =

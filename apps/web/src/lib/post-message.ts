@@ -4,6 +4,7 @@ import { messages } from "@huddle/db";
 import { channelTopic, MAX_MESSAGE_LENGTH, type MessageDTO } from "@huddle/shared/events";
 import { db } from "./db";
 import { getMessageDTO } from "./messages";
+import { notifyNewMessage } from "./notify";
 import { publish } from "./realtime";
 
 export type PostResult = { message?: MessageDTO; rootReplyCount?: number; error?: string };
@@ -55,5 +56,7 @@ export async function postMessage(
   }
 
   await publish(channelTopic(channelId), { type: "message.created", message, rootReplyCount });
+  // Fan out notifications in the background; the sender does not wait for them.
+  void notifyNewMessage(message);
   return { message, rootReplyCount };
 }

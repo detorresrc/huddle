@@ -18,7 +18,8 @@ const PORT = Number(process.env.REALTIME_PORT ?? 4001);
 const SECRET = process.env.REALTIME_INTERNAL_SECRET;
 if (!SECRET) throw new Error("REALTIME_INTERNAL_SECRET is not set");
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 256 * 1024;
+const MAX_PUBLISH_TOPICS = 2000;
 const MAX_SUBSCRIPTIONS_PER_SOCKET = 200;
 const TOPIC_RE = /^(channel|user):[0-9a-zA-Z_-]{1,64}$/;
 
@@ -93,12 +94,17 @@ const server = createServer(async (req, res) => {
       return;
     }
     try {
-      const { topic, event } = JSON.parse(await readBody(req)) as { topic?: string; event?: unknown };
-      if (!topic || event === undefined) {
+      const { topic, topics, event } = JSON.parse(await readBody(req)) as {
+        topic?: string;
+        topics?: string[];
+        event?: unknown;
+      };
+      const targets = topics ?? (topic ? [topic] : []);
+      if (targets.length === 0 || targets.length > MAX_PUBLISH_TOPICS || event === undefined) {
         res.writeHead(400).end("Bad request");
         return;
       }
-      broadcast(topic, event);
+      for (const t of targets) if (typeof t === "string") broadcast(t, event);
       res.writeHead(204).end();
     } catch {
       res.writeHead(400).end("Bad request");

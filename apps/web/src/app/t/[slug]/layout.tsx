@@ -4,10 +4,14 @@ import { createChannel, leaveTeam } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
 import { RealtimeProvider } from "@/components/realtime-provider";
 import { SignOutButton } from "@/components/sign-out-button";
+import { PushToggle } from "@/components/push-toggle";
+import { SidebarNav } from "@/components/sidebar-nav";
+import { UnreadProvider } from "@/components/unread-provider";
 import { DmStarter } from "@/components/dm-starter";
 import { SidebarSync } from "@/components/sidebar-sync";
 import { listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
 import { getMembership, requireUser } from "@/lib/session";
+import { getUnreadActivityCount, getUnreadCounts } from "@/lib/unread";
 
 export default async function TeamLayout({
   children,
@@ -22,10 +26,12 @@ export default async function TeamLayout({
   if (!membership) notFound();
   const { team, role } = membership;
 
-  const [list, dms, people] = await Promise.all([
+  const [list, dms, people, counts, activity] = await Promise.all([
     listSidebarChannels(team.id, user.id),
     listDms(team.id, user.id),
     listTeamMembers(team.id),
+    getUnreadCounts(team.id, user.id),
+    getUnreadActivityCount(user.id),
   ]);
 
   const canInvite = role === "owner" || role === "admin";
@@ -33,6 +39,7 @@ export default async function TeamLayout({
   return (
     <RealtimeProvider>
       <SidebarSync userId={user.id} />
+      <UnreadProvider userId={user.id} initialCounts={counts} initialActivity={activity}>
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-black/10 p-4 dark:border-white/15">
         <div>
@@ -40,20 +47,11 @@ export default async function TeamLayout({
           <h2 className="truncate text-lg font-semibold">{team.name}</h2>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Channels">
-          <h3 className="text-xs font-medium uppercase tracking-wide opacity-60">Channels</h3>
-          {list.map((c) => (
-            <Link key={c.id} href={`/t/${slug}/c/${c.id}`} className="block truncate rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10">
-              {c.type === "private" ? "🔒" : "#"} {c.name}
-            </Link>
-          ))}
-          <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Direct messages</h3>
-          {dms.map((d) => (
-            <Link key={d.id} href={`/t/${slug}/c/${d.id}`} className="block truncate rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10">
-              {d.partnerName}
-            </Link>
-          ))}
-        </nav>
+        <SidebarNav
+          slug={slug}
+          channels={list.map((c) => ({ id: c.id, label: `${c.type === "private" ? "🔒" : "#"} ${c.name}` }))}
+          dms={dms.map((d) => ({ id: d.id, label: d.partnerName }))}
+        />
 
         <DmStarter slug={slug} people={people.filter((p) => p.id !== user.id)} />
 
@@ -66,6 +64,7 @@ export default async function TeamLayout({
           </div>
         )}
 
+        <PushToggle />
         <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs dark:border-white/15">
           <span className="truncate opacity-70">{user.name}</span>
           <SignOutButton />
@@ -78,6 +77,7 @@ export default async function TeamLayout({
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">{children}</section>
     </div>
+      </UnreadProvider>
     </RealtimeProvider>
   );
 }

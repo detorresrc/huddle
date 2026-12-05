@@ -6,6 +6,7 @@ import { canAccessChannel, messages, reactions } from "@huddle/db";
 import { channelTopic, REACTION_EMOJIS, type ReactionSummary } from "@huddle/shared/events";
 import { db } from "@/lib/db";
 import { getReactions, listChannelMessages, listThread } from "@/lib/messages";
+import { notifyReaction } from "@/lib/notify";
 import { postMessage, type PostResult } from "@/lib/post-message";
 import { publish } from "@/lib/realtime";
 import { requireUser } from "@/lib/session";
@@ -47,6 +48,7 @@ export async function toggleReaction(
     .returning({ id: reactions.messageId });
   if (removed.length === 0) {
     await db.insert(reactions).values({ messageId, userId: user.id, emoji }).onConflictDoNothing();
+    void notifyReaction({ messageId, channelId, reactorId: user.id, reactorName: user.name, emoji });
   }
 
   const summary = await getReactions(messageId);

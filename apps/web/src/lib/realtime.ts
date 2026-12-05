@@ -13,12 +13,12 @@ export function realtimeSecret() {
  * Pushes an event to subscribers. Failures are logged, not thrown: the data is
  * already stored, and clients refetch when they reconnect.
  */
-export async function publish(topic: string, event: ChannelEvent) {
+export async function publish(topic: string | string[], event: ChannelEvent) {
   try {
     const res = await fetch(`${INTERNAL_URL}/publish`, {
       method: "POST",
       headers: { authorization: `Bearer ${realtimeSecret()}`, "content-type": "application/json" },
-      body: JSON.stringify({ topic, event }),
+      body: JSON.stringify(Array.isArray(topic) ? { topics: topic, event } : { topic, event }),
       signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) console.error("realtime publish failed", res.status);
