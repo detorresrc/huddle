@@ -3,6 +3,7 @@ import postgres from "postgres";
 import * as schema from "./schema";
 
 export * from "./schema";
+export { canAccessChannel } from "./access";
 export { schema };
 
 export function createDb(url = process.env.DATABASE_URL) {

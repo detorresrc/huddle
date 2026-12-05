@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@huddle/db": "*",
+    "@huddle/shared": "^0.1.0",
+    "drizzle-orm": "^0.45.4",
     "tsx": "^4.19.0",
     "ws": "^8.18.0"
   },

@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { channels } from "@huddle/db";
 import { createChannel, leaveTeam } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
+import { RealtimeProvider } from "@/components/realtime-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 import { db } from "@/lib/db";
 import { getMembership, requireUser } from "@/lib/session";
@@ -30,6 +31,7 @@ export default async function TeamLayout({
   const canInvite = role === "owner" || role === "admin";
 
   return (
+    <RealtimeProvider>
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-black/10 p-4 dark:border-white/15">
         <div>
@@ -67,5 +69,6 @@ export default async function TeamLayout({
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">{children}</section>
     </div>
+    </RealtimeProvider>
   );
 }

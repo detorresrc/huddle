@@ -1,0 +1,40 @@
+/** Wire types shared by the web app and the realtime gateway. */
+
+/** emoji -> ids of users who reacted with it */
+export type ReactionSummary = Record<string, string[]>;
+
+export interface MessageDTO {
+  id: string;
+  channelId: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  threadRootId: string | null;
+  /** Number of replies (only meaningful on thread roots). */
+  replyCount: number;
+  reactions: ReactionSummary;
+}
+
+export type ChannelEvent =
+  | { type: "message.created"; message: MessageDTO; rootReplyCount?: number }
+  | { type: "reaction.updated"; messageId: string; reactions: ReactionSummary }
+  | { type: "typing"; userId: string; userName: string; threadRootId?: string | null };
+
+/** Messages sent from the browser to the gateway. */
+export type ClientMessage =
+  | { type: "subscribe"; topic: string }
+  | { type: "unsubscribe"; topic: string }
+  | { type: "typing"; topic: string; threadRootId?: string | null };
+
+/** Frames the gateway sends to the browser. */
+export interface ServerFrame {
+  topic: string;
+  event: ChannelEvent;
+}
+
+export const channelTopic = (channelId: string) => `channel:${channelId}`;
+export const userTopic = (userId: string) => `user:${userId}`;
+
+export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
+export const MAX_MESSAGE_LENGTH = 4000;

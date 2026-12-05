@@ -1,47 +1,67 @@
 /**
- * Realtime gateway. Clients connect over WebSocket and subscribe to topics
- * such as `channel:<id>` and `user:<id>`. The web app publishes events here
- * through the internal HTTP endpoint after it writes to Postgres.
+ * Realtime gateway.
  *
- * Auth and authorization are added in the next step; for now the server only
- * proves the pub/sub path works.
+ * - Browsers connect to /ws?ticket=<ticket>. Tickets are minted by the web app
+ *   (/api/realtime/ticket) and signed with REALTIME_INTERNAL_SECRET.
+ * - Clients subscribe to topics (`channel:<id>`, `user:<id>`). Each subscription
+ *   is authorized against the database.
+ * - The web app publishes events through POST /publish (shared-secret auth)
+ *   after it has written to Postgres.
  */
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
+import { canAccessChannel, createDb } from "@huddle/db";
+import type { ClientMessage } from "@huddle/shared/events";
+import { verifyTicket } from "@huddle/shared/ticket";
 
 const PORT = Number(process.env.REALTIME_PORT ?? 4001);
-const INTERNAL_SECRET = process.env.REALTIME_INTERNAL_SECRET;
+const SECRET = process.env.REALTIME_INTERNAL_SECRET;
+if (!SECRET) throw new Error("REALTIME_INTERNAL_SECRET is not set");
+
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_SUBSCRIPTIONS_PER_SOCKET = 200;
+const TOPIC_RE = /^(channel|user):[0-9a-zA-Z_-]{1,64}$/;
 
-type ClientMsg = { type: "subscribe" | "unsubscribe"; topic: string };
+const db = createDb();
 
+interface Client {
+  userId: string;
+  userName: string;
+  topics: Set<string>;
+}
+
+const clients = new WeakMap<WebSocket, Client>();
 const topics = new Map<string, Set<WebSocket>>();
-const socketTopics = new WeakMap<WebSocket, Set<string>>();
 
-function subscribe(ws: WebSocket, topic: string) {
+function addToTopic(ws: WebSocket, topic: string) {
   let subs = topics.get(topic);
   if (!subs) topics.set(topic, (subs = new Set()));
   subs.add(ws);
-  let mine = socketTopics.get(ws);
-  if (!mine) socketTopics.set(ws, (mine = new Set()));
-  mine.add(topic);
+  clients.get(ws)?.topics.add(topic);
 }
 
-function unsubscribe(ws: WebSocket, topic: string) {
+function removeFromTopic(ws: WebSocket, topic: string) {
   const subs = topics.get(topic);
   subs?.delete(ws);
   if (subs?.size === 0) topics.delete(topic);
-  socketTopics.get(ws)?.delete(topic);
+  clients.get(ws)?.topics.delete(topic);
 }
 
-function publish(topic: string, event: unknown) {
+function broadcast(topic: string, event: unknown, except?: WebSocket) {
   const payload = JSON.stringify({ topic, event });
   for (const ws of topics.get(topic) ?? []) {
-    if (ws.readyState === WebSocket.OPEN) ws.send(payload);
+    if (ws !== except && ws.readyState === WebSocket.OPEN) ws.send(payload);
   }
 }
 
-function readBody(req: import("node:http").IncomingMessage): Promise<string> {
+async function canSubscribe(client: Client, topic: string) {
+  const [kind, id] = topic.split(":");
+  if (kind === "user") return id === client.userId;
+  if (kind === "channel") return canAccessChannel(db, client.userId, id);
+  return false;
+}
+
+function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
@@ -68,7 +88,7 @@ const server = createServer(async (req, res) => {
   }
 
   if (url.pathname === "/publish" && req.method === "POST") {
-    if (!INTERNAL_SECRET || req.headers.authorization !== `Bearer ${INTERNAL_SECRET}`) {
+    if (req.headers.authorization !== `Bearer ${SECRET}`) {
       res.writeHead(401).end("Unauthorized");
       return;
     }
@@ -78,7 +98,7 @@ const server = createServer(async (req, res) => {
         res.writeHead(400).end("Bad request");
         return;
       }
-      publish(topic, event);
+      broadcast(topic, event);
       res.writeHead(204).end();
     } catch {
       res.writeHead(400).end("Bad request");
@@ -89,33 +109,58 @@ const server = createServer(async (req, res) => {
   res.writeHead(404).end("Not found");
 });
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });
 
 server.on("upgrade", (req, socket, head) => {
   const url = new URL(req.url ?? "/", "http://localhost");
-  if (url.pathname !== "/ws") {
+  const payload = url.pathname === "/ws" ? verifyTicket(url.searchParams.get("ticket") ?? "", SECRET) : null;
+  if (!payload) {
+    socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
     socket.destroy();
     return;
   }
-  // TODO(auth): validate the session cookie before upgrading.
-  wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    clients.set(ws, { userId: payload.uid, userName: payload.name, topics: new Set() });
+    wss.emit("connection", ws, req);
+  });
 });
 
 wss.on("connection", (ws) => {
-  ws.on("message", (raw) => {
-    let msg: ClientMsg;
+  const client = clients.get(ws)!;
+
+  ws.on("message", async (raw) => {
+    let msg: ClientMessage;
     try {
       msg = JSON.parse(raw.toString());
     } catch {
       return;
     }
-    if (typeof msg.topic !== "string") return;
-    // TODO(auth): check the user may access this topic.
-    if (msg.type === "subscribe") subscribe(ws, msg.topic);
-    else if (msg.type === "unsubscribe") unsubscribe(ws, msg.topic);
+    if (typeof msg?.topic !== "string" || !TOPIC_RE.test(msg.topic)) return;
+
+    try {
+      if (msg.type === "subscribe") {
+        if (client.topics.size >= MAX_SUBSCRIPTIONS_PER_SOCKET) return;
+        if (await canSubscribe(client, msg.topic)) addToTopic(ws, msg.topic);
+        else ws.send(JSON.stringify({ topic: msg.topic, error: "forbidden" }));
+      } else if (msg.type === "unsubscribe") {
+        removeFromTopic(ws, msg.topic);
+      } else if (msg.type === "typing") {
+        // Only relay typing for topics this socket is actually subscribed to.
+        if (client.topics.has(msg.topic)) {
+          broadcast(
+            msg.topic,
+            { type: "typing", userId: client.userId, userName: client.userName, threadRootId: msg.threadRootId ?? null },
+            ws,
+          );
+        }
+      }
+    } catch (err) {
+      console.error("ws message error", err);
+    }
   });
+
   ws.on("close", () => {
-    for (const topic of socketTopics.get(ws) ?? []) unsubscribe(ws, topic);
+    for (const topic of [...client.topics]) removeFromTopic(ws, topic);
   });
 });
 
