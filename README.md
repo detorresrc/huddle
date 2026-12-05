@@ -8,6 +8,46 @@ Teams-style chat and video meetings. npm workspaces monorepo.
 - `packages/db`: Drizzle schema and migrations (Postgres)
 - `deploy/`: Dockerfile, production Compose stack (see `deploy/README.md`), dev Compose file
 
+## Screenshots
+
+Taken from a headless browser with no emoji font, camera or microphone, so emoji show as empty boxes and video tiles show placeholders. A normal browser shows both.
+
+**Channel chat with an image, reactions, a mention and the thread panel. The sidebar shows unread badges.**
+
+![Channel chat with an image, reactions, a mention and the thread panel. The sidebar shows unread badges.](docs/screenshots/02-chat-thread.png)
+
+**Direct message.**
+
+![Direct message.](docs/screenshots/03-direct-message.png)
+
+**Activity feed: invites, replies, mentions and reactions.**
+
+![Activity feed: invites, replies, mentions and reactions.](docs/screenshots/05-activity.png)
+
+**Calendar month view and upcoming meetings.**
+
+![Calendar month view and upcoming meetings.](docs/screenshots/07-calendar.png)
+
+**Scheduling a meeting.**
+
+![Scheduling a meeting.](docs/screenshots/04-schedule-meeting.png)
+
+**Meeting details with attendee responses.**
+
+![Meeting details with attendee responses.](docs/screenshots/06-meeting-detail.png)
+
+**Pre-join screen for a call.**
+
+![Pre-join screen for a call.](docs/screenshots/08-prejoin.png)
+
+**Video call with in-call chat.**
+
+![Video call with in-call chat.](docs/screenshots/09-video-call.png)
+
+**Sign in.**
+
+![Sign in.](docs/screenshots/01-login.png)
+
 ## Develop
 
 ```sh
