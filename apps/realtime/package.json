@@ -4,14 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/index.ts",
-    "start": "bun src/index.ts"
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
   },
   "dependencies": {
-    "@huddle/db": "workspace:*"
+    "@huddle/db": "*",
+    "tsx": "^4.19.0",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/node": "^22",
+    "@types/ws": "^8.5.0",
     "typescript": "^5"
   }
 }

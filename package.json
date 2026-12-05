@@ -1,11 +1,15 @@
 {
   "name": "huddle",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev:web": "bun --filter @huddle/web dev",
-    "dev:realtime": "bun --filter @huddle/realtime dev",
-    "db:generate": "bun --filter @huddle/db generate",
-    "db:migrate": "bun --filter @huddle/db migrate"
-  }
+    "dev:web": "npm run dev -w @huddle/web",
+    "dev:realtime": "npm run dev -w @huddle/realtime",
+    "db:generate": "npm run generate -w @huddle/db",
+    "db:migrate": "npm run migrate -w @huddle/db"
+  },
+  "packageManager": "npm@11.4.2"
 }
