@@ -15,6 +15,13 @@
       "when": 1796477323189,
       "tag": "0001_rich_millenium_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796478783788,
+      "tag": "0002_ambiguous_mandrill",
+      "breakpoints": true
     }
   ]
 }

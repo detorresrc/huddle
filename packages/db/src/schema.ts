@@ -231,6 +231,9 @@ export const meetings = pgTable(
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id),
+    /** Set once the "starting soon" reminder has gone out, so it is sent only once. */
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("meetings_team_starts_idx").on(t.teamId, t.startsAt)],
@@ -261,6 +264,8 @@ export const notificationType = pgEnum("notification_type", [
   "reaction",
   "meeting_invite",
   "meeting_starting",
+  "meeting_updated",
+  "meeting_cancelled",
 ]);
 
 export const notifications = pgTable(

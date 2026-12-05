@@ -56,6 +56,12 @@ export function SidebarNav({
         <span>🔔 Activity</span>
         <Badge count={activity} mention />
       </Link>
+      <Link
+        href={`/t/${slug}/calendar`}
+        className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.includes("/calendar") ? "bg-black/10 dark:bg-white/15" : ""}`}
+      >
+        <span>📅 Calendar</span>
+      </Link>
       <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Channels</h3>
       {channels.map(row)}
       <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Direct messages</h3>

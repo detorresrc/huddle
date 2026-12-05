@@ -12,6 +12,15 @@ export default async function MeetingPage({ params }: { params: Promise<{ meetin
   if (!found) notFound();
 
   const { meeting, teamSlug } = found;
+  if (meeting.cancelledAt) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+        <h1 className="text-xl font-semibold">{meeting.title}</h1>
+        <p role="status">This meeting was cancelled.</p>
+        <a href={`/t/${teamSlug}/calendar`} className="text-sm underline">Back to the calendar</a>
+      </main>
+    );
+  }
   const backHref = meeting.channelId ? `/t/${teamSlug}/c/${meeting.channelId}` : `/t/${teamSlug}`;
 
   return <MeetingRoom meetingId={meeting.id} title={meeting.title} userName={user.name} backHref={backHref} />;

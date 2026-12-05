@@ -7,7 +7,9 @@ import { db } from "@/lib/db";
 import { getMembership, requireUser } from "@/lib/session";
 
 type Data = {
-  channelId: string;
+  channelId?: string;
+  meetingId?: string;
+  title?: string;
   channelName: string | null;
   authorName: string;
   preview: string;
@@ -18,6 +20,10 @@ function describe(type: string, d: Data) {
   const where = d.channelName ? `in #${d.channelName}` : "in a direct message";
   if (type === "mention") return `${d.authorName} mentioned you ${where}`;
   if (type === "thread_reply") return `${d.authorName} replied to your message ${where}`;
+  if (type === "meeting_invite") return `${d.authorName} invited you to ${d.title}`;
+  if (type === "meeting_updated") return `${d.authorName} updated ${d.title}`;
+  if (type === "meeting_cancelled") return `${d.authorName} cancelled ${d.title}`;
+  if (type === "meeting_starting") return `${d.title} starts soon`;
   if (type === "reaction") return `${d.authorName} reacted ${d.emoji ?? ""} to your message ${where}`;
   return d.authorName;
 }
@@ -45,10 +51,11 @@ export default async function ActivityPage({ params }: { params: Promise<{ slug:
         {items.length === 0 && <li className="p-6 text-center text-sm opacity-60">Nothing yet. Mentions, replies and reactions show up here.</li>}
         {items.map((n) => {
           const d = n.data as unknown as Data;
+          const href = d.meetingId ? `/t/${slug}/calendar/${d.meetingId}` : `/t/${slug}/c/${d.channelId}`;
           return (
             <li key={n.id}>
               <Link
-                href={`/t/${slug}/c/${d.channelId}`}
+                href={href}
                 className={`block rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10 ${n.readAt ? "" : "bg-blue-500/10"}`}
               >
                 <p className="text-sm font-medium">{describe(n.type, d)}</p>

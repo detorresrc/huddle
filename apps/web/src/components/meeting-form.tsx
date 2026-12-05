@@ -1,0 +1,140 @@
+"use client";
+
+import Link from "next/link";
+import { startTransition, useActionState, useState } from "react";
+import type { FormState } from "@/app/actions";
+
+type Person = { id: string; name: string };
+
+/** `Date` -> value for <input type="datetime-local"> in the viewer's time zone. */
+function toLocalInput(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function toIso(local: string) {
+  const d = new Date(local);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+}
+
+export function MeetingForm({
+  action,
+  people,
+  cancelHref,
+  submitLabel,
+  initial,
+}: {
+  action: (prev: FormState, formData: FormData) => Promise<FormState>;
+  people: Person[];
+  cancelHref: string;
+  submitLabel: string;
+  initial?: {
+    title: string;
+    description: string;
+    startsAt: string;
+    endsAt: string;
+    attendeeIds: string[];
+  };
+}) {
+  const [state, formAction, pending] = useActionState(action, undefined);
+
+  const [start, setStart] = useState(() => {
+    if (initial) return toLocalInput(new Date(initial.startsAt));
+    const d = new Date();
+    d.setHours(d.getHours() + 1, 0, 0, 0);
+    return toLocalInput(d);
+  });
+  const [end, setEnd] = useState(() => {
+    if (initial) return toLocalInput(new Date(initial.endsAt));
+    const d = new Date();
+    d.setHours(d.getHours() + 2, 0, 0, 0);
+    return toLocalInput(d);
+  });
+  const [everyone, setEveryone] = useState(false);
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [attendeeIds, setAttendeeIds] = useState<string[]>(initial?.attendeeIds ?? []);
+
+  // Moving the start moves the end with it, keeping the same length.
+  function onStartChange(value: string) {
+    const oldStart = new Date(start).getTime();
+    const oldEnd = new Date(end).getTime();
+    setStart(value);
+    const next = new Date(value).getTime();
+    if (!Number.isNaN(next) && !Number.isNaN(oldStart) && !Number.isNaN(oldEnd) && oldEnd > oldStart) {
+      setEnd(toLocalInput(new Date(next + (oldEnd - oldStart))));
+    }
+  }
+
+  return (
+    <form
+      // Submitting through onSubmit (not the action prop) stops React from resetting the
+      // form after a validation error, so the user's input stays put.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+      className="mx-auto w-full max-w-xl space-y-4 p-4"
+    >
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">Title</span>
+        <input name="title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} className="input" />
+      </label>
+
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">Starts</span>
+          <input type="datetime-local" required value={start} onChange={(e) => onStartChange(e.target.value)} className="input" />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">Ends</span>
+          <input type="datetime-local" required value={end} onChange={(e) => setEnd(e.target.value)} className="input" />
+        </label>
+      </div>
+      {/* The server needs absolute times; these carry the browser's local choice as UTC. */}
+      <input type="hidden" name="startsAt" value={toIso(start)} />
+      <input type="hidden" name="endsAt" value={toIso(end)} />
+
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">Description (optional)</span>
+        <textarea name="description" rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} className="input" />
+      </label>
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Invite</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="everyone" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />
+          Everyone in the team
+        </label>
+        {!everyone && (
+          <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-black/10 p-2 dark:border-white/20">
+            {people.length === 0 && <li className="text-sm opacity-60">No one else is in this team yet.</li>}
+            {people.map((p) => (
+              <li key={p.id}>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="attendee"
+                    value={p.id}
+                    checked={attendeeIds.includes(p.id)}
+                    onChange={(e) =>
+                      setAttendeeIds((ids) => (e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id)))
+                    }
+                  />
+                  {p.name}
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </fieldset>
+
+      {state?.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
+      <div className="flex items-center gap-3">
+        <button disabled={pending} className="btn-primary">{pending ? "Saving…" : submitLabel}</button>
+        <Link href={cancelHref} className="text-sm underline opacity-70">Cancel</Link>
+      </div>
+    </form>
+  );
+}

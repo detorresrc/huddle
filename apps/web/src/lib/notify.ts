@@ -30,9 +30,9 @@ export function findMentions(body: string, people: { id: string; name: string }[
     .map((p) => p.id);
 }
 
-async function addActivity(
+export async function addActivity(
   userId: string,
-  type: "mention" | "thread_reply" | "reaction",
+  type: "mention" | "thread_reply" | "reaction" | "meeting_invite" | "meeting_updated" | "meeting_cancelled" | "meeting_starting",
   data: Record<string, unknown>,
 ) {
   await db.insert(notifications).values({ userId, type, data });
