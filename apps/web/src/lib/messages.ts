@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { messages, reactions, user } from "@huddle/db";
-import type { MessageDTO, ReactionSummary } from "@huddle/shared/events";
+import type { FileDTO, MessageDTO, ReactionSummary } from "@huddle/shared/events";
+import { filesForMessages, toFileDTO } from "./files";
 import { db } from "./db";
 
 export const PAGE_SIZE = 50;
@@ -46,7 +47,14 @@ async function replyCounts(ids: string[]): Promise<Map<string, number>> {
 
 async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
   const ids = rows.map((r) => r.id);
-  const [rx, counts] = await Promise.all([reactionsFor(ids), replyCounts(ids)]);
+  const [rx, counts, fileRows] = await Promise.all([reactionsFor(ids), replyCounts(ids), filesForMessages(ids)]);
+  const filesByMessage = new Map<string, FileDTO[]>();
+  for (const f of fileRows) {
+    if (!f.messageId) continue;
+    const list = filesByMessage.get(f.messageId) ?? [];
+    list.push(toFileDTO(f));
+    filesByMessage.set(f.messageId, list);
+  }
   return rows.map((r) => ({
     id: r.id,
     channelId: r.channelId,
@@ -57,6 +65,7 @@ async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
     threadRootId: r.threadRootId,
     replyCount: counts.get(r.id) ?? 0,
     reactions: rx.get(r.id) ?? {},
+    files: filesByMessage.get(r.id) ?? [],
   }));
 }
 

@@ -3,6 +3,13 @@
 /** emoji -> ids of users who reacted with it */
 export type ReactionSummary = Record<string, string[]>;
 
+export interface FileDTO {
+  id: string;
+  name: string;
+  size: number;
+  mimeType: string;
+}
+
 export interface MessageDTO {
   id: string;
   channelId: string;
@@ -14,6 +21,7 @@ export interface MessageDTO {
   /** Number of replies (only meaningful on thread roots). */
   replyCount: number;
   reactions: ReactionSummary;
+  files: FileDTO[];
 }
 
 export type ChannelEvent =
@@ -51,3 +59,6 @@ export const userTopic = (userId: string) => `user:${userId}`;
 
 export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
 export const MAX_MESSAGE_LENGTH = 4000;
+export const MAX_ATTACHMENTS = 10;
+/** Image types shown inline. Everything else downloads as an attachment. */
+export const INLINE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;

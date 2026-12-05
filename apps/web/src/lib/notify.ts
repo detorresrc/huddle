@@ -72,7 +72,7 @@ export async function notifyNewMessage(message: MessageDTO) {
 
     // Only people who can see the channel can be notified about it.
     const mentioned = new Set(findMentions(message.body, teamPeople.filter((p) => audience.includes(p.id))));
-    const text = preview(message.body);
+    const text = message.body ? preview(message.body) : `📎 ${message.files.map((f) => f.name).join(", ")}`.slice(0, PREVIEW_LENGTH);
     const url = `/t/${team.slug}/c/${channel.id}`;
 
     // 1. Unread badges (one publish per mention/non-mention group).

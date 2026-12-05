@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { messages } from "@huddle/db";
-import { channelTopic, MAX_MESSAGE_LENGTH, type MessageDTO } from "@huddle/shared/events";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { files, messages } from "@huddle/db";
+import { channelTopic, MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type MessageDTO } from "@huddle/shared/events";
 import { db } from "./db";
 import { getMessageDTO } from "./messages";
 import { notifyNewMessage } from "./notify";
@@ -18,9 +18,11 @@ export async function postMessage(
   channelId: string,
   body: string,
   threadRootId?: string | null,
+  fileIds: string[] = [],
 ): Promise<PostResult> {
   const text = body.trim();
-  if (!text) return { error: "Message is empty" };
+  if (!text && fileIds.length === 0) return { error: "Message is empty" };
+  if (fileIds.length > MAX_ATTACHMENTS) return { error: `You can attach up to ${MAX_ATTACHMENTS} files` };
   if (text.length > MAX_MESSAGE_LENGTH) return { error: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters)` };
 
   if (threadRootId) {
@@ -40,10 +42,35 @@ export async function postMessage(
     if (!root) return { error: "Thread not found" };
   }
 
-  const [row] = await db
-    .insert(messages)
-    .values({ channelId, authorId: userId, body: text, threadRootId: threadRootId ?? null })
-    .returning({ id: messages.id });
+  if (fileIds.length > 0) {
+    // Attachments must be the sender's own, unattached uploads for this channel.
+    const owned = await db
+      .select({ id: files.id })
+      .from(files)
+      .where(
+        and(
+          inArray(files.id, fileIds),
+          eq(files.uploadedBy, userId),
+          eq(files.channelId, channelId),
+          isNull(files.messageId),
+        ),
+      );
+    if (owned.length !== new Set(fileIds).size) return { error: "An attachment could not be found. Please upload it again." };
+  }
+
+  const row = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(messages)
+      .values({ channelId, authorId: userId, body: text, threadRootId: threadRootId ?? null })
+      .returning({ id: messages.id });
+    if (fileIds.length > 0) {
+      await tx
+        .update(files)
+        .set({ messageId: created.id })
+        .where(and(inArray(files.id, fileIds), eq(files.uploadedBy, userId), isNull(files.messageId)));
+    }
+    return created;
+  });
 
   const message = (await getMessageDTO(row.id))!;
   let rootReplyCount: number | undefined;

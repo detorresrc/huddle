@@ -158,16 +158,16 @@ export function ChatView({
 
   /* ------------------------------- actions ------------------------------- */
 
-  async function handleSend(body: string) {
+  async function handleSend(body: string, fileIds: string[]) {
     stickToBottom.current = true;
-    const res = await sendMessage(channelId, body);
+    const res = await sendMessage(channelId, body, null, fileIds);
     if (res.error) return res.error;
     if (res.message) applyMessage(res.message, res.rootReplyCount);
   }
 
-  async function handleThreadSend(body: string) {
+  async function handleThreadSend(body: string, fileIds: string[]) {
     if (!thread) return;
-    const res = await sendMessage(channelId, body, thread.root.id);
+    const res = await sendMessage(channelId, body, thread.root.id, fileIds);
     if (res.error) return res.error;
     if (res.message) applyMessage(res.message, res.rootReplyCount);
   }
@@ -256,6 +256,7 @@ export function ChatView({
           {mainTyping.length > 0 && `${mainTyping.join(", ")} ${mainTyping.length > 1 ? "are" : "is"} typing…`}
         </p>
         <Composer
+          channelId={channelId}
           placeholder={composerPlaceholder}
           onSend={handleSend}
           mentionCandidates={mentionCandidates}
@@ -265,6 +266,7 @@ export function ChatView({
 
       {thread && (
         <ThreadPanel
+          channelId={channelId}
           messages={thread.messages}
           loading={thread.loading}
           typingNames={typingIn(thread.root.id)}

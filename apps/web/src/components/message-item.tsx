@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
+import { INLINE_IMAGE_TYPES, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
+import { formatSize } from "@/lib/upload";
 
 // Only http(s) links and in-app meeting links become clickable.
 const LINK_RE = /(https?:\/\/[^\s<]+|\/m\/[0-9a-f-]{36})/g;
@@ -42,7 +43,32 @@ export function MessageItem({
         <span className="font-medium">{message.authorName}</span>
         <time className="text-xs opacity-50" dateTime={message.createdAt} suppressHydrationWarning>{formatTime(message.createdAt)}</time>
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm">{renderBody(message.body)}</p>
+      {message.body && <p className="whitespace-pre-wrap break-words text-sm">{renderBody(message.body)}</p>}
+      {message.files.length > 0 && (
+        <ul aria-label="Files" className="mt-1 flex flex-wrap gap-2">
+          {message.files.map((f) =>
+            (INLINE_IMAGE_TYPES as readonly string[]).includes(f.mimeType) ? (
+              <li key={f.id}>
+                <a href={`/api/files/${f.id}`} target="_blank" rel="noopener noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/files/${f.id}`} alt={f.name} loading="lazy" className="max-h-60 max-w-xs rounded-lg border border-black/10 dark:border-white/20" />
+                </a>
+              </li>
+            ) : (
+              <li key={f.id}>
+                <a
+                  href={`/api/files/${f.id}?download=1`}
+                  className="flex items-center gap-2 rounded-lg border border-black/15 px-3 py-2 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+                >
+                  <span aria-hidden>📄</span>
+                  <span className="max-w-48 truncate">{f.name}</span>
+                  <span className="text-xs opacity-60">{formatSize(f.size)}</span>
+                </a>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
 
       {(chips.length > 0 || message.replyCount > 0) && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5">

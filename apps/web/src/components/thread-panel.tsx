@@ -6,6 +6,7 @@ import { Composer } from "./composer";
 import { MessageItem } from "./message-item";
 
 export function ThreadPanel({
+  channelId,
   messages,
   loading,
   typingNames,
@@ -16,13 +17,14 @@ export function ThreadPanel({
   onTyping,
   mentionCandidates,
 }: {
+  channelId: string;
   messages: MessageDTO[];
   loading: boolean;
   typingNames: string[];
   currentUserId: string;
   onClose: () => void;
   onReact: (messageId: string, emoji: string) => void;
-  onSend: (body: string) => Promise<string | undefined>;
+  onSend: (body: string, fileIds: string[]) => Promise<string | undefined>;
   onTyping: () => void;
   mentionCandidates: { id: string; name: string }[];
 }) {
@@ -47,7 +49,7 @@ export function ThreadPanel({
       <p className="h-5 px-4 text-xs opacity-60" aria-live="polite">
         {typingNames.length > 0 && `${typingNames.join(", ")} ${typingNames.length > 1 ? "are" : "is"} typing…`}
       </p>
-      <Composer placeholder="Reply…" onSend={onSend} onTyping={onTyping} mentionCandidates={mentionCandidates} />
+      <Composer channelId={channelId} placeholder="Reply…" onSend={onSend} onTyping={onTyping} mentionCandidates={mentionCandidates} />
     </aside>
   );
 }

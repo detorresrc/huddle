@@ -48,7 +48,17 @@ docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T 
   pg_dump -U huddle huddle | gzip > huddle-$(date +%F).sql.gz
 ```
 
+Uploaded files are in the `uploads` Docker volume, so back that up too, for example:
+
+```sh
+docker run --rm -v huddle_uploads:/data -v "$PWD":/backup alpine tar czf /backup/uploads-$(date +%F).tar.gz -C /data .
+```
+
 Restore into an empty database with `gunzip -c file.sql.gz | docker compose ... exec -T postgres psql -U huddle huddle`. Run the dump from cron and copy it off the server.
+
+## Uploads
+
+Files are stored on local disk in the `uploads` volume (limit 25 MB each; set `MAX_UPLOAD_MB` in `deploy/.env` to change it). Images are shown inline only when their contents really are PNG, JPEG, GIF or WebP; everything else downloads as an attachment.
 
 ## How the pieces connect
 

@@ -1,21 +1,33 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { MAX_MESSAGE_LENGTH } from "@huddle/shared/events";
+import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type FileDTO } from "@huddle/shared/events";
+import { formatSize, uploadFile } from "@/lib/upload";
 
 type Person = { id: string; name: string };
+
+type Pending = {
+  key: string;
+  name: string;
+  size: number;
+  progress: number;
+  file?: FileDTO;
+  error?: string;
+};
 
 // Text after the last "@" that is at the start of the text or follows whitespace.
 const MENTION_QUERY = /(?:^|\s)@([^\n@]{0,40})$/;
 
 export function Composer({
+  channelId,
   placeholder,
   onSend,
   onTyping,
   mentionCandidates = [],
 }: {
+  channelId: string;
   placeholder: string;
-  onSend: (body: string) => Promise<string | undefined>;
+  onSend: (body: string, fileIds: string[]) => Promise<string | undefined>;
   onTyping?: () => void;
   mentionCandidates?: Person[];
 }) {
@@ -25,6 +37,33 @@ export function Composer({
   const [highlight, setHighlight] = useState(0);
   const lastTyping = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [dragging, setDragging] = useState(false);
+
+  const uploading = pending.some((p) => !p.file && !p.error);
+  const ready = pending.filter((p) => p.file);
+
+  function addFiles(list: FileList | File[]) {
+    const incoming = [...list];
+    setError(undefined);
+    const room = MAX_ATTACHMENTS - pending.length;
+    if (incoming.length > room) setError(`You can attach up to ${MAX_ATTACHMENTS} files`);
+    for (const file of incoming.slice(0, Math.max(room, 0))) {
+      const key = crypto.randomUUID();
+      setPending((p) => [...p, { key, name: file.name, size: file.size, progress: 0 }]);
+      uploadFile(channelId, file, (progress) =>
+        setPending((p) => p.map((x) => (x.key === key ? { ...x, progress } : x))),
+      )
+        .then((dto) => setPending((p) => p.map((x) => (x.key === key ? { ...x, file: dto, progress: 1 } : x))))
+        .catch((e: Error) => setPending((p) => p.map((x) => (x.key === key ? { ...x, error: e.message } : x))));
+    }
+  }
+
+  function removePending(item: Pending) {
+    setPending((p) => p.filter((x) => x.key !== item.key));
+    if (item.file) void fetch(`/api/files/${item.file.id}`, { method: "DELETE" });
+  }
 
   const query = MENTION_QUERY.exec(value)?.[1];
   const suggestions =
@@ -42,17 +81,35 @@ export function Composer({
 
   async function submit() {
     const body = value.trim();
-    if (!body || sending) return;
+    if ((!body && ready.length === 0) || sending || uploading) return;
     setSending(true);
     setError(undefined);
-    const err = await onSend(body);
+    const err = await onSend(body, ready.map((p) => p.file!.id));
     setSending(false);
     if (err) setError(err);
-    else setValue("");
+    else {
+      setValue("");
+      setPending((p) => p.filter((x) => x.error)); // keep failed ones visible until dismissed
+    }
   }
 
   return (
-    <div className="relative border-t border-black/10 p-3 dark:border-white/15">
+    <div
+      className={`relative border-t p-3 ${dragging ? "border-blue-500 bg-blue-500/5" : "border-black/10 dark:border-white/15"}`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setDragging(false);
+        addFiles(e.dataTransfer.files);
+      }}
+    >
       {showSuggestions && (
         <ul role="listbox" aria-label="Mention suggestions" className="absolute bottom-full left-3 z-10 mb-1 w-64 overflow-hidden rounded-lg border border-black/10 bg-background shadow-lg dark:border-white/20">
           {suggestions.map((p, i) => (
@@ -71,6 +128,30 @@ export function Composer({
           ))}
         </ul>
       )}
+      {pending.length > 0 && (
+        <ul aria-label="Attachments" className="mb-2 flex flex-wrap gap-2">
+          {pending.map((p) => (
+            <li key={p.key} className={`flex items-center gap-2 rounded-lg border px-2 py-1 text-xs ${p.error ? "border-red-500" : "border-black/15 dark:border-white/20"}`}>
+              <span className="max-w-40 truncate" title={p.name}>📎 {p.name}</span>
+              <span className="opacity-60">
+                {p.error ? p.error : p.file ? formatSize(p.size) : `${Math.round(p.progress * 100)}%`}
+              </span>
+              <button type="button" onClick={() => removePending(p)} aria-label={`Remove ${p.name}`} className="opacity-60 hover:opacity-100">✕</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        hidden
+        data-testid="file-input"
+        onChange={(e) => {
+          if (e.target.files) addFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
       <textarea
         ref={textareaRef}
         value={value}
@@ -118,7 +199,10 @@ export function Composer({
         }}
       />
       <div className="mt-1 flex items-center justify-between text-xs">
-        <span className="opacity-50">Enter to send, Shift+Enter for a new line, @ to mention</span>
+        <span className="flex items-center gap-3">
+          <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="text-base opacity-70 hover:opacity-100">📎</button>
+          <span className="opacity-50">Enter to send, Shift+Enter for a new line, @ to mention</span>
+        </span>
         {error && <span role="alert" className="text-red-600">{error}</span>}
       </div>
     </div>

@@ -19,10 +19,16 @@ async function assertAccess(userId: string, channelId: string) {
   }
 }
 
-export async function sendMessage(channelId: string, body: string, threadRootId?: string | null): Promise<PostResult> {
+export async function sendMessage(
+  channelId: string,
+  body: string,
+  threadRootId?: string | null,
+  fileIds: string[] = [],
+): Promise<PostResult> {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
-  return postMessage(user.id, channelId, body, threadRootId);
+  if (!fileIds.every((id) => uuid.safeParse(id).success)) return { error: "Invalid attachment" };
+  return postMessage(user.id, channelId, body, threadRootId, fileIds);
 }
 
 export async function toggleReaction(
