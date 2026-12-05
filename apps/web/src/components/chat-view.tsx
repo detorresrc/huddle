@@ -27,13 +27,18 @@ type Typing = { name: string; threadRootId: string | null; until: number };
 
 export function ChatView({
   channelId,
-  channelName,
+  channelLabel,
+  composerPlaceholder,
+  headerExtra,
   currentUser,
   initialMessages,
   initialHasMore,
 }: {
   channelId: string;
-  channelName: string;
+  /** Heading text, e.g. "# general", "🔒 plans" or a person's name. */
+  channelLabel: string;
+  composerPlaceholder: string;
+  headerExtra?: React.ReactNode;
   currentUser: { id: string; name: string };
   initialMessages: MessageDTO[];
   initialHasMore: boolean;
@@ -205,8 +210,9 @@ export function ChatView({
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/15">
-          <h1 className="font-semibold"># {channelName}</h1>
+          <h1 className="font-semibold">{channelLabel}</h1>
           <div className="flex items-center gap-3">
+            {headerExtra}
             {status !== "open" && (
               <span className="text-xs text-amber-600" role="status">
                 {status === "connecting" ? "Connecting…" : "Offline, reconnecting…"}
@@ -248,7 +254,7 @@ export function ChatView({
           {mainTyping.length > 0 && `${mainTyping.join(", ")} ${mainTyping.length > 1 ? "are" : "is"} typing…`}
         </p>
         <Composer
-          placeholder={`Message #${channelName}`}
+          placeholder={composerPlaceholder}
           onSend={handleSend}
           onTyping={() => send({ type: "typing", topic: channelTopic(channelId) })}
         />

@@ -19,7 +19,9 @@ export interface MessageDTO {
 export type ChannelEvent =
   | { type: "message.created"; message: MessageDTO; rootReplyCount?: number }
   | { type: "reaction.updated"; messageId: string; reactions: ReactionSummary }
-  | { type: "typing"; userId: string; userName: string; threadRootId?: string | null };
+  | { type: "typing"; userId: string; userName: string; threadRootId?: string | null }
+  /** Sent on `user:<id>`: the user's channel list changed (added to a channel, new DM). */
+  | { type: "channels.changed" };
 
 /** Messages sent from the browser to the gateway. */
 export type ClientMessage =

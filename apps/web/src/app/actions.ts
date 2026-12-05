@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { channels, teamMembers, teams } from "@huddle/db";
+import { channelMembers, channels, teamMembers, teams } from "@huddle/db";
 import { db } from "@/lib/db";
 import { getMembership, requireUser } from "@/lib/session";
 
@@ -63,11 +63,21 @@ export async function createChannel(slug: string, _prev: FormState, formData: Fo
   const parsed = channelNameSchema.safeParse(formData.get("name"));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
-  const [created] = await db
-    .insert(channels)
-    .values({ teamId: membership.team.id, name: parsed.data, type: "public", createdBy: user.id })
-    .onConflictDoNothing()
-    .returning();
+  const isPrivate = formData.get("private") === "on";
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(channels)
+      .values({
+        teamId: membership.team.id,
+        name: parsed.data,
+        type: isPrivate ? "private" : "public",
+        createdBy: user.id,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (row && isPrivate) await tx.insert(channelMembers).values({ channelId: row.id, userId: user.id });
+    return row;
+  });
   if (!created) return { error: "A channel with that name already exists" };
 
   revalidatePath("/t/[slug]", "layout");

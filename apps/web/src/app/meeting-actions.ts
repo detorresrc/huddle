@@ -22,7 +22,7 @@ export async function startMeeting(channelId: string) {
     .values({
       teamId: channel.teamId,
       channelId,
-      title: `#${channel.name} meeting`,
+      title: channel.type === "dm" ? "Direct call" : `#${channel.name} meeting`,
       roomName: `huddle-${randomUUID()}`,
       createdBy: user.id,
     })

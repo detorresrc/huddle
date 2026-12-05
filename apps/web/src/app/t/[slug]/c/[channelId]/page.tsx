@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { ChannelMembers } from "@/components/channel-members";
 import { ChatView } from "@/components/chat-view";
+import { getDmPartnerName, listAddableMembers, listChannelMembers } from "@/lib/channels";
 import { listChannelMessages } from "@/lib/messages";
 import { getChannelInTeam, getMembership, requireUser } from "@/lib/session";
 import { canAccessChannel } from "@huddle/db";
@@ -18,11 +20,29 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
 
   const { messages, hasMore } = await listChannelMessages(channel.id);
 
+  let label = `# ${channel.name}`;
+  let placeholder = `Message #${channel.name}`;
+  let headerExtra: React.ReactNode;
+  if (channel.type === "dm") {
+    const partner = await getDmPartnerName(channel.id, user.id);
+    label = partner;
+    placeholder = `Message ${partner}`;
+  } else if (channel.type === "private") {
+    const [members, candidates] = await Promise.all([
+      listChannelMembers(channel.id),
+      listAddableMembers(membership.team.id, channel.id),
+    ]);
+    label = `🔒 ${channel.name}`;
+    headerExtra = <ChannelMembers slug={slug} channelId={channel.id} members={members} candidates={candidates} />;
+  }
+
   return (
     <ChatView
       key={channel.id}
       channelId={channel.id}
-      channelName={channel.name}
+      channelLabel={label}
+      composerPlaceholder={placeholder}
+      headerExtra={headerExtra}
       currentUser={{ id: user.id, name: user.name }}
       initialMessages={messages}
       initialHasMore={hasMore}
