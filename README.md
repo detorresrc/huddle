@@ -48,6 +48,22 @@ Taken in a headless browser with no camera or microphone, so the call shows plac
 
 ![Private channel with its member list.](docs/screenshots/10-private-channel.png)
 
+**Host controls during a call (test video from a fake camera).**
+
+![Host controls during a call (test video from a fake camera).](docs/screenshots/11-host-controls.png)
+
+**A weekly meeting with occurrence and series cancel options.**
+
+![A weekly meeting with occurrence and series cancel options.](docs/screenshots/12-recurring-meeting.png)
+
+**A group conversation.**
+
+![A group conversation.](docs/screenshots/13-group-conversation.png)
+
+**An archived, read-only channel.**
+
+![An archived, read-only channel.](docs/screenshots/14-archived-channel.png)
+
 **Sign in.**
 
 ![Sign in.](docs/screenshots/01-login.png)
