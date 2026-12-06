@@ -53,7 +53,7 @@ export default async function TeamLayout({
           slug={slug}
           channels={list.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
           archived={archived.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
-          dms={dms.map((d) => ({ id: d.id, label: d.partnerName }))}
+          dms={dms.map((d) => ({ id: d.id, label: d.partnerName, type: d.isGroup ? "group" : undefined }))}
         />
 
         <DmStarter slug={slug} people={people.filter((p) => p.id !== user.id)} />

@@ -31,17 +31,22 @@ export async function listDms(teamId: string, userId: string) {
   const me = alias(channelMembers, "me");
   const other = alias(channelMembers, "other");
   const rows = await db
-    .select({ id: channels.id, partnerName: user.name })
+    .select({ id: channels.id, channelName: channels.name, partnerName: user.name })
     .from(channels)
     .innerJoin(me, and(eq(me.channelId, channels.id), eq(me.userId, userId)))
     .innerJoin(other, and(eq(other.channelId, channels.id), ne(other.userId, userId)))
     .innerJoin(user, eq(user.id, other.userId))
     .where(and(eq(channels.teamId, teamId), eq(channels.type, "dm")))
     .orderBy(asc(user.name));
-  const byChannel = new Map<string, string[]>();
-  for (const r of rows) byChannel.set(r.id, [...(byChannel.get(r.id) ?? []), r.partnerName]);
+  const byChannel = new Map<string, { names: string[]; isGroup: boolean }>();
+  for (const r of rows) {
+    const entry = byChannel.get(r.id) ?? { names: [], isGroup: r.channelName.startsWith("gdm_") };
+    entry.names.push(r.partnerName);
+    byChannel.set(r.id, entry);
+  }
+  // A group stays a group even if everyone else but one person left, so it isn't confused with the 1:1 DM.
   return [...byChannel.entries()]
-    .map(([id, names]) => ({ id, partnerName: names.join(", "), isGroup: names.length > 1 }))
+    .map(([id, e]) => ({ id, partnerName: e.names.join(", "), isGroup: e.isGroup }))
     .sort((a, b) => a.partnerName.localeCompare(b.partnerName));
 }
 

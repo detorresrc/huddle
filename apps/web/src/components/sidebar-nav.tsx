@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BellIcon, CalendarIcon, ChannelIcon } from "./icons";
+import { BellIcon, CalendarIcon, ChannelIcon, UsersIcon } from "./icons";
 import { useUnread } from "./unread-provider";
 
 type Item = { id: string; label: string; type?: string };
@@ -45,7 +45,11 @@ export function SidebarNav({
         aria-current={active ? "page" : undefined}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${active ? "bg-black/10 dark:bg-white/15" : ""} ${unread ? "font-semibold" : ""}`}
       >
-        {item.type && <ChannelIcon type={item.type} size={14} className="inline-block shrink-0 opacity-70" />}
+        {item.type === "group" ? (
+          <UsersIcon size={14} aria-label="Group conversation" className="inline-block shrink-0 opacity-70" />
+        ) : (
+          item.type && <ChannelIcon type={item.type} size={14} className="inline-block shrink-0 opacity-70" />
+        )}
         <span className="truncate">{item.label}</span>
         <Badge count={unread} mention={mentions[item.id]} />
       </Link>
