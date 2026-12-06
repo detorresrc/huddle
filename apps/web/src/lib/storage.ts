@@ -10,7 +10,8 @@ import { Transform, type Readable } from "node:stream";
  * user input, so a key cannot escape the upload directory.
  */
 // A fixed folder under the working directory ("uploads") keeps build-time file tracing narrow.
-// Docker mounts a volume at /app/uploads; in development this is apps/web/uploads (git-ignored).
+// The standalone server runs from apps/web, so in Docker this is /app/apps/web/uploads (the uploads volume);
+// in development it is apps/web/uploads (git-ignored).
 const UPLOAD_ROOT = path.join(process.cwd(), "uploads");
 const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
