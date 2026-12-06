@@ -48,7 +48,7 @@ alias dc='docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.en
 |---|---|---|
 | `DOMAIN` | yes | Public hostname of the app. LiveKit is served at `lk.DOMAIN`. Links in emails use `https://DOMAIN`. |
 | `POSTGRES_PASSWORD` | yes | Database password (set once; see the note above). |
-| `BETTER_AUTH_SECRET` | yes | Signs sign-in sessions and password-reset tokens. Changing it signs everyone out. |
+| `BETTER_AUTH_SECRET` | yes | Signs sign-in sessions and reset links, and encrypts two-factor keys and backup codes. **Don't change it after launch:** everyone is signed out, and everyone with two-factor on can no longer sign in until it's reset for them (see Troubleshooting). |
 | `REALTIME_INTERNAL_SECRET` | yes | Shared by the web app and realtime gateway for publishing events, revoking access, and signing WebSocket tickets. |
 | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | yes | LiveKit credentials. Used for call tokens and for host controls (mute, remove, end for all). |
 | `SMTP_HOST` | no | SMTP server. Empty means email is off. |
@@ -66,6 +66,7 @@ Email powers:
 
 - **"Forgot password?"** A reset link that works once, for one hour. Resetting signs the account out on every device.
 - **Invite by email.** Team owners and admins enter addresses in the sidebar. Each invitation is a single-use link that expires after 7 days.
+- **Changing your email address.** A confirmation link goes to the new address (valid 24 hours); the email changes only when it's opened. Without SMTP, the Profile page says email changes aren't available.
 - **Meeting emails.** Invitations, changes and cancellations (including a single cancelled occurrence of a repeating meeting), each with a `.ics` attachment that calendar apps can import. Every recipient gets their own email, so addresses aren't shared.
 
 Any SMTP provider works, for example Postmark, Mailgun, Amazon SES, Brevo, or your mail host. Example for a provider on port 587:
@@ -93,6 +94,10 @@ dc up -d --build
 ```
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
+
+### Upgrading to the profile and two-factor release
+
+Adds one migration (two-factor tables, profile pictures). Run the normal update. Profile pictures are stored in the existing `uploads` volume, so they're included in the uploads backup.
 
 ### Upgrading a server deployed before email and recurring meetings
 
@@ -149,6 +154,8 @@ Files are stored on local disk in the `uploads` volume (limit 25 MB each; set `M
 | No emails arrive | `dc logs web` shows `email send failed` with the provider's reason (wrong login, unverified sender, blocked port). Check spam folders and the provider's sending log. |
 | Reset or invite links point to the wrong address | `DOMAIN` in `deploy/.env` doesn't match the address people use. Fix it and run `dc up -d`. |
 | Everyone was signed out | `BETTER_AUTH_SECRET` changed. |
+| Someone lost their phone and their backup codes | Turn off two-factor for them (they sign in with just their password, then can set it up again): `dc exec -T postgres psql -U huddle huddle -c "update \"user\" set two_factor_enabled = false where email = 'person@example.com'; delete from two_factor where user_id = (select id from \"user\" where email = 'person@example.com');"` |
+| "Too many wrong codes" at sign-in | Two-factor sign-in locks after 10 wrong codes and unlocks on its own after a while. Check that the phone's clock is set automatically; codes depend on the time. |
 
 ## Known limits
 

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
 import { formatSize } from "@/lib/upload";
+import { Avatar } from "./avatar";
 import { FileIcon, PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
 
 // Only http(s) links and in-app meeting links become clickable.
@@ -94,7 +95,11 @@ export function MessageItem({
   const chips = Object.entries(message.reactions).filter(([, users]) => users.length > 0);
 
   return (
-    <li className="group relative rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" data-message-id={message.id}>
+    <li className="group relative flex gap-3 rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" data-message-id={message.id}>
+      <div className="pt-0.5">
+        <Avatar name={message.authorName} image={message.authorImage} size={32} />
+      </div>
+      <div className="min-w-0 flex-1">
       <div className="flex items-baseline gap-2">
         <span className="font-medium">{message.authorName}</span>
         <time className="text-xs opacity-50" dateTime={message.createdAt} suppressHydrationWarning>{formatTime(message.createdAt)}</time>
@@ -186,6 +191,8 @@ export function MessageItem({
           )}
         </div>
       )}
+
+      </div>
 
       {!readOnly && <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
         <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>

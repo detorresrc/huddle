@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { TwoFactorStep } from "./two-factor-step";
 
 export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "signup"; next?: string; notice?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -18,7 +20,7 @@ export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "s
     const email = String(form.get("email"));
     const password = String(form.get("password"));
 
-    const { error } =
+    const { data, error } =
       mode === "signup"
         ? await authClient.signUp.email({ email, password, name: String(form.get("name")) })
         : await authClient.signIn.email({ email, password });
@@ -28,9 +30,20 @@ export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "s
       setError(error.message ?? "Something went wrong");
       return;
     }
+    // Accounts with two-factor on need a code before the session starts.
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      setNeedsCode(true);
+      return;
+    }
+    finish();
+  }
+
+  function finish() {
     router.push(next);
     router.refresh();
   }
+
+  if (needsCode) return <TwoFactorStep onDone={finish} onCancel={() => setNeedsCode(false)} />;
 
   const nextQuery = next !== "/teams" ? `?next=${encodeURIComponent(next)}` : "";
 

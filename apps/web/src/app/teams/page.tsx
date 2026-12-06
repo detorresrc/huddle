@@ -22,6 +22,7 @@ export default async function TeamsPage() {
         <h1 className="text-2xl font-semibold">Your teams</h1>
         <div className="flex items-center gap-3 text-sm">
           <span className="opacity-70">{user.email}</span>
+          <Link href="/profile" className="underline opacity-70 hover:opacity-100">Profile</Link>
           <SignOutButton />
         </div>
       </header>
