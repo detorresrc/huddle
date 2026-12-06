@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { cancelScheduledMeeting } from "@/app/calendar-actions";
+import { cancelOccurrence, cancelScheduledMeeting } from "@/app/calendar-actions";
 import { ConfirmButton } from "@/components/confirm-button";
-import { CheckCircleIcon, ClockIcon, HelpCircleIcon, XCircleIcon } from "@/components/icons";
+import { CheckCircleIcon, ClockIcon, HelpCircleIcon, RepeatIcon, XCircleIcon } from "@/components/icons";
 import { LocalTimeRange } from "@/components/local-time";
 import { RsvpButtons } from "@/components/rsvp-buttons";
-import { getMeetingDetail } from "@/lib/calendar";
+import { getMeetingDetail, shownOccurrence, toSeries } from "@/lib/calendar";
+import { durationMs, RECURRENCE_LABELS } from "@/lib/recurrence";
 import { getMembership, requireUser } from "@/lib/session";
 
 const STATUS: Record<string, { label: string; icon: React.ReactNode; className: string }> = {
@@ -16,8 +17,15 @@ const STATUS: Record<string, { label: string; icon: React.ReactNode; className: 
   pending: { label: "No reply", icon: <ClockIcon size={14} />, className: "opacity-70" },
 };
 
-export default async function MeetingDetailPage({ params }: { params: Promise<{ slug: string; meetingId: string }> }) {
+export default async function MeetingDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; meetingId: string }>;
+  searchParams: Promise<{ at?: string }>;
+}) {
   const { slug, meetingId } = await params;
+  const { at } = await searchParams;
   if (!z.uuid().safeParse(meetingId).success) notFound();
   const user = await requireUser();
   const membership = await getMembership(user.id, slug);
@@ -29,7 +37,12 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
   const isOrganizer = meeting.createdBy === user.id;
   const mine = attendees.find((a) => a.id === user.id);
   const cancelled = !!meeting.cancelledAt;
-  const end = meeting.endsAt ?? meeting.startsAt!;
+  const series = toSeries(meeting);
+  const shownStart = shownOccurrence(meeting, at);
+  const shownEnd = new Date(shownStart.getTime() + durationMs(series));
+  const repeatText = meeting.recurrence
+    ? `${RECURRENCE_LABELS[meeting.recurrence]}${meeting.recurrenceUntil ? `, until ${meeting.recurrenceUntil.toLocaleDateString("en-US", { timeZone: meeting.timeZone, dateStyle: "medium" })}` : ""} (${meeting.timeZone.replace(/_/g, " ")} time)`
+    : null;
 
   return (
     <>
@@ -40,7 +53,12 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
       <div className="mx-auto w-full max-w-xl space-y-5 overflow-y-auto p-4">
         {cancelled && <p role="status" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-400">This meeting was cancelled.</p>}
 
-        <p className="text-sm"><LocalTimeRange startIso={meeting.startsAt!.toISOString()} endIso={end.toISOString()} /></p>
+        <p className="text-sm"><LocalTimeRange startIso={shownStart.toISOString()} endIso={shownEnd.toISOString()} /></p>
+        {repeatText && (
+          <p className="flex items-center gap-1.5 text-sm opacity-80">
+            <RepeatIcon size={14} /> {repeatText}
+          </p>
+        )}
         <p className="text-sm opacity-70">Organized by {organizerName}</p>
         {meeting.description && <p className="whitespace-pre-wrap text-sm">{meeting.description}</p>}
 
@@ -53,7 +71,7 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
 
         {!cancelled && mine && !isOrganizer && (
           <div className="space-y-1">
-            <p className="text-sm font-medium">Will you attend?</p>
+            <p className="text-sm font-medium">Will you attend?{meeting.recurrence ? " (applies to the whole series)" : ""}</p>
             <RsvpButtons slug={slug} meetingId={meeting.id} current={mine.status} />
           </div>
         )}
@@ -77,9 +95,19 @@ export default async function MeetingDetailPage({ params }: { params: Promise<{ 
         {isOrganizer && !cancelled && (
           <div className="flex items-center gap-4 border-t border-black/10 pt-4 dark:border-white/15">
             <Link href={`/t/${slug}/calendar/${meeting.id}/edit`} className="text-sm underline">Edit</Link>
+            {meeting.recurrence && (
+              <form action={cancelOccurrence.bind(null, slug, meeting.id, shownStart.toISOString())}>
+                <ConfirmButton message="Cancel only this occurrence? Attendees will be notified." className="text-sm text-red-600 underline">
+                  Cancel this occurrence
+                </ConfirmButton>
+              </form>
+            )}
             <form action={cancelScheduledMeeting.bind(null, slug, meeting.id)}>
-              <ConfirmButton message="Cancel this meeting? Attendees will be notified." className="text-sm text-red-600 underline">
-                Cancel meeting
+              <ConfirmButton
+                message={meeting.recurrence ? "Cancel every occurrence of this series? Attendees will be notified." : "Cancel this meeting? Attendees will be notified."}
+                className="text-sm text-red-600 underline"
+              >
+                {meeting.recurrence ? "Cancel the series" : "Cancel meeting"}
               </ConfirmButton>
             </form>
           </div>

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getMeetingDetail, buildIcs } from "@/lib/calendar";
+import { buildIcs, getMeetingDetail, toSeries } from "@/lib/calendar";
 import { getSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +18,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ meetingI
     id: meeting.id,
     title: meeting.title,
     description: meeting.description,
-    startsAt: meeting.startsAt!,
-    endsAt: meeting.endsAt ?? new Date(meeting.startsAt!.getTime() + 60 * 60_000),
+    series: toSeries(meeting),
     joinUrl: `${origin}/m/${meeting.id}`,
     organizerName,
     cancelled: !!meeting.cancelledAt,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { notifications } from "@huddle/db";
+import { LocalTime } from "@/components/local-time";
 import { MarkActivityRead } from "@/components/mark-activity-read";
 import { db } from "@/lib/db";
 import { getMembership, requireUser } from "@/lib/session";
@@ -10,6 +11,8 @@ type Data = {
   channelId?: string;
   meetingId?: string;
   title?: string;
+  occurrence?: string;
+  startsAt?: string;
   channelName: string | null;
   authorName: string;
   preview: string;
@@ -22,7 +25,11 @@ function describe(type: string, d: Data) {
   if (type === "thread_reply") return `${d.authorName} replied to your message ${where}`;
   if (type === "meeting_invite") return `${d.authorName} invited you to ${d.title}`;
   if (type === "meeting_updated") return `${d.authorName} updated ${d.title}`;
-  if (type === "meeting_cancelled") return `${d.authorName} cancelled ${d.title}`;
+  if (type === "meeting_cancelled") {
+    return d.occurrence
+      ? `${d.authorName} cancelled one occurrence of ${d.title} (${new Date(d.occurrence).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" })})`
+      : `${d.authorName} cancelled ${d.title}`;
+  }
   if (type === "meeting_starting") return `${d.title} starts soon`;
   if (type === "reaction") return `${d.authorName} reacted ${d.emoji ?? ""} to your message ${where}`;
   return d.authorName;
@@ -59,7 +66,14 @@ export default async function ActivityPage({ params }: { params: Promise<{ slug:
                 className={`block rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10 ${n.readAt ? "" : "bg-blue-500/10"}`}
               >
                 <p className="text-sm font-medium">{describe(n.type, d)}</p>
-                <p className="truncate text-sm opacity-70">{d.preview}</p>
+                {d.meetingId && d.startsAt ? (
+                  <p className="text-sm opacity-70">
+                    {n.type === "meeting_cancelled" ? "Was scheduled for " : "Starts "}
+                    <LocalTime iso={d.occurrence ?? d.startsAt} options={{ weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />
+                  </p>
+                ) : (
+                  <p className="truncate text-sm opacity-70">{d.preview}</p>
+                )}
                 <time className="text-xs opacity-50" dateTime={n.createdAt.toISOString()} suppressHydrationWarning>
                   {n.createdAt.toLocaleString()}
                 </time>
