@@ -68,7 +68,7 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-Huddle <no-reply@${DOMAIN}>}
     volumes:
-      - uploads:/app/uploads
+      - uploads:/app/apps/web/uploads
     depends_on:
       migrate: { condition: service_completed_successfully }
 
