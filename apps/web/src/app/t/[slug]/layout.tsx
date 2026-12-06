@@ -10,7 +10,7 @@ import { UnreadProvider } from "@/components/unread-provider";
 import { EmailInviteForm } from "@/components/email-invite-form";
 import { DmStarter } from "@/components/dm-starter";
 import { SidebarSync } from "@/components/sidebar-sync";
-import { listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
+import { listArchivedChannels, listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
 import { getMembership, requireUser } from "@/lib/session";
 import { getUnreadActivityCount, getUnreadCounts } from "@/lib/unread";
 
@@ -27,8 +27,9 @@ export default async function TeamLayout({
   if (!membership) notFound();
   const { team, role } = membership;
 
-  const [list, dms, people, counts, activity] = await Promise.all([
+  const [list, archived, dms, people, counts, activity] = await Promise.all([
     listSidebarChannels(team.id, user.id),
+    listArchivedChannels(team.id, user.id),
     listDms(team.id, user.id),
     listTeamMembers(team.id),
     getUnreadCounts(team.id, user.id),
@@ -51,6 +52,7 @@ export default async function TeamLayout({
         <SidebarNav
           slug={slug}
           channels={list.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
+          archived={archived.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
           dms={dms.map((d) => ({ id: d.id, label: d.partnerName }))}
         />
 

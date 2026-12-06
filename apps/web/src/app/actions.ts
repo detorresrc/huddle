@@ -1,12 +1,13 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { channelMembers, channels, teamMembers, teams } from "@huddle/db";
 import { db } from "@/lib/db";
+import { revokeChannels } from "@/lib/realtime";
 import { getMembership, requireUser } from "@/lib/session";
 
 export type FormState = { error?: string } | undefined;
@@ -103,9 +104,17 @@ export async function leaveTeam(slug: string) {
   const membership = await getMembership(user.id, slug);
   if (!membership) redirect("/teams");
   if (membership.role === "owner") return; // owners must transfer ownership first (not built yet)
-  await db
-    .delete(teamMembers)
-    .where(and(eq(teamMembers.teamId, membership.team.id), eq(teamMembers.userId, user.id)));
+  const teamChannelIds = (
+    await db.select({ id: channels.id }).from(channels).where(eq(channels.teamId, membership.team.id))
+  ).map((c) => c.id);
+  await db.transaction(async (tx) => {
+    await tx.delete(teamMembers).where(and(eq(teamMembers.teamId, membership.team.id), eq(teamMembers.userId, user.id)));
+    // Rejoining later must not quietly restore access to private channels and conversations.
+    if (teamChannelIds.length) {
+      await tx.delete(channelMembers).where(and(eq(channelMembers.userId, user.id), inArray(channelMembers.channelId, teamChannelIds)));
+    }
+  });
+  await revokeChannels(user.id, teamChannelIds);
   revalidatePath("/teams");
   redirect("/teams");
 }

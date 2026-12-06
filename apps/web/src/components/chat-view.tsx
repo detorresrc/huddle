@@ -35,6 +35,7 @@ export function ChatView({
   headerExtra,
   mentionCandidates,
   canModerate = false,
+  readOnly = false,
   currentUser,
   initialMessages,
   initialHasMore,
@@ -47,6 +48,8 @@ export function ChatView({
   mentionCandidates: { id: string; name: string }[];
   /** Team owners and admins may delete anyone's messages. */
   canModerate?: boolean;
+  /** Archived channels can be read but not written to. */
+  readOnly?: boolean;
   currentUser: { id: string; name: string };
   initialMessages: MessageDTO[];
   initialHasMore: boolean;
@@ -264,11 +267,11 @@ export function ChatView({
                 {status === "connecting" ? "Connecting…" : "Offline, reconnecting…"}
               </span>
             )}
-            <form action={startMeeting.bind(null, channelId)}>
+            {!readOnly && <form action={startMeeting.bind(null, channelId)}>
               <button className="flex items-center gap-1.5 rounded-lg border border-black/15 px-3 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10">
                 <VideoIcon /> Start meeting
               </button>
-            </form>
+            </form>}
           </div>
         </header>
 
@@ -299,8 +302,9 @@ export function ChatView({
               canModerate={canModerate}
               onReact={handleReact}
               onOpenThread={openThread}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
+              onEdit={readOnly ? undefined : handleEdit}
+              onDelete={readOnly ? undefined : handleDelete}
+              readOnly={readOnly}
             />
           ))}
         </ul>
@@ -308,13 +312,19 @@ export function ChatView({
         <p className="h-5 px-4 text-xs opacity-60" aria-live="polite">
           {mainTyping.length > 0 && `${mainTyping.join(", ")} ${mainTyping.length > 1 ? "are" : "is"} typing…`}
         </p>
-        <Composer
-          channelId={channelId}
-          placeholder={composerPlaceholder}
-          onSend={handleSend}
-          mentionCandidates={mentionCandidates}
-          onTyping={() => send({ type: "typing", topic: channelTopic(channelId) })}
-        />
+{readOnly ? (
+          <p role="status" className="border-t border-black/10 bg-amber-500/10 p-4 text-center text-sm dark:border-white/15">
+            This channel is archived. You can read it, but no one can post.
+          </p>
+        ) : (
+          <Composer
+            channelId={channelId}
+            placeholder={composerPlaceholder}
+            onSend={handleSend}
+            mentionCandidates={mentionCandidates}
+            onTyping={() => send({ type: "typing", topic: channelTopic(channelId) })}
+          />
+        )}
       </div>
 
       {thread && (
@@ -329,6 +339,7 @@ export function ChatView({
           onEdit={handleEdit}
           onDelete={handleDelete}
           canModerate={canModerate}
+          readOnly={readOnly}
           onSend={handleThreadSend}
           mentionCandidates={mentionCandidates}
           onTyping={() => send({ type: "typing", topic: channelTopic(channelId), threadRootId: thread.root.id })}

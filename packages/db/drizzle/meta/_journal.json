@@ -36,6 +36,13 @@
       "when": 1796518143789,
       "tag": "0004_peaceful_the_fallen",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796519298577,
+      "tag": "0005_curly_blue_shield",
+      "breakpoints": true
     }
   ]
 }

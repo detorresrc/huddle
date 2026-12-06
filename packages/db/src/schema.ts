@@ -140,6 +140,8 @@ export const channels = pgTable(
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id),
+    /** Archived channels stay readable but accept no new messages. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

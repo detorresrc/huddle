@@ -4,6 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { canAccessChannel, messages, reactions } from "@huddle/db";
 import { channelTopic, REACTION_EMOJIS, type ReactionSummary } from "@huddle/shared/events";
+import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { getReactions, listChannelMessages, listThread } from "@/lib/messages";
 import { deleteMessageById, editMessageBody } from "@/lib/message-edits";
@@ -28,6 +29,7 @@ export async function sendMessage(
 ): Promise<PostResult> {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
+  if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   if (!fileIds.every((id) => uuid.safeParse(id).success)) return { error: "Invalid attachment" };
   return postMessage(user.id, channelId, body, threadRootId, fileIds);
 }
@@ -41,6 +43,7 @@ export async function toggleReaction(
   await assertAccess(user.id, channelId);
   if (!uuid.safeParse(messageId).success) return { error: "Not found" };
   if (!(REACTION_EMOJIS as readonly string[]).includes(emoji)) return { error: "Unsupported emoji" };
+  if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
 
   const [msg] = await db
     .select({ id: messages.id })
@@ -67,6 +70,7 @@ export async function editMessage(channelId: string, messageId: string, body: st
   const user = await requireUser();
   await assertAccess(user.id, channelId);
   if (!uuid.safeParse(messageId).success) return { error: "This message no longer exists" };
+  if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   return editMessageBody(user.id, channelId, messageId, String(body));
 }
 
@@ -74,6 +78,7 @@ export async function deleteMessage(channelId: string, messageId: string) {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
   if (!uuid.safeParse(messageId).success) return { error: "This message no longer exists" };
+  if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   return deleteMessageById(user.id, channelId, messageId);
 }
 

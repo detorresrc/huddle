@@ -4,30 +4,45 @@ import { alias } from "drizzle-orm/pg-core";
 import { channelMembers, channels, teamMembers, user } from "@huddle/db";
 import { db } from "./db";
 
-/** Public channels, plus private channels the user belongs to. */
-export async function listSidebarChannels(teamId: string, userId: string) {
-  const mine = db.select({ id: channelMembers.channelId }).from(channelMembers).where(eq(channelMembers.userId, userId));
+/** Channels the user can see: public ones, plus private ones they belong to. Archived ones last. */
+async function visibleChannels(teamId: string, userId: string) {
+  const mine = new Set(
+    (await db.select({ id: channelMembers.channelId }).from(channelMembers).where(eq(channelMembers.userId, userId))).map((r) => r.id),
+  );
   const rows = await db
-    .select({ id: channels.id, name: channels.name, type: channels.type })
+    .select({ id: channels.id, name: channels.name, type: channels.type, archivedAt: channels.archivedAt })
     .from(channels)
     .where(and(eq(channels.teamId, teamId), ne(channels.type, "dm")))
     .orderBy(asc(channels.name));
-  const mineIds = new Set((await mine).map((r) => r.id));
-  return rows.filter((c) => c.type === "public" || mineIds.has(c.id));
+  return rows.filter((c) => c.type === "public" || mine.has(c.id));
 }
 
-/** The user's direct-message conversations, labelled with the other person's name. */
+/** Open (not archived) channels for the sidebar. */
+export async function listSidebarChannels(teamId: string, userId: string) {
+  return (await visibleChannels(teamId, userId)).filter((c) => !c.archivedAt);
+}
+
+export async function listArchivedChannels(teamId: string, userId: string) {
+  return (await visibleChannels(teamId, userId)).filter((c) => !!c.archivedAt);
+}
+
+/** The user's direct conversations, each labelled with the other people's names. */
 export async function listDms(teamId: string, userId: string) {
   const me = alias(channelMembers, "me");
   const other = alias(channelMembers, "other");
-  return db
-    .select({ id: channels.id, partnerId: user.id, partnerName: user.name })
+  const rows = await db
+    .select({ id: channels.id, partnerName: user.name })
     .from(channels)
     .innerJoin(me, and(eq(me.channelId, channels.id), eq(me.userId, userId)))
     .innerJoin(other, and(eq(other.channelId, channels.id), ne(other.userId, userId)))
     .innerJoin(user, eq(user.id, other.userId))
     .where(and(eq(channels.teamId, teamId), eq(channels.type, "dm")))
     .orderBy(asc(user.name));
+  const byChannel = new Map<string, string[]>();
+  for (const r of rows) byChannel.set(r.id, [...(byChannel.get(r.id) ?? []), r.partnerName]);
+  return [...byChannel.entries()]
+    .map(([id, names]) => ({ id, partnerName: names.join(", "), isGroup: names.length > 1 }))
+    .sort((a, b) => a.partnerName.localeCompare(b.partnerName));
 }
 
 export async function listTeamMembers(teamId: string) {
@@ -55,13 +70,21 @@ export async function listAddableMembers(teamId: string, channelId: string) {
   return all.filter((m) => !inChannel.includes(m.id));
 }
 
-export async function getDmPartnerName(channelId: string, userId: string) {
-  const [row] = await db
+/** A conversation's title: the other members' names (or "Only you" if everyone else left). */
+export async function getDmTitle(channelId: string, userId: string) {
+  const rows = await db
     .select({ name: user.name })
     .from(channelMembers)
     .innerJoin(user, eq(user.id, channelMembers.userId))
     .where(and(eq(channelMembers.channelId, channelId), ne(channelMembers.userId, userId)))
-    .limit(1);
-  return row?.name ?? "Direct message";
+    .orderBy(asc(user.name));
+  return rows.length ? rows.map((r) => r.name).join(", ") : "Only you";
 }
 
+export const ARCHIVED_ERROR = "This channel is archived. Unarchive it to post again.";
+
+/** True if the channel is archived (read-only). */
+export async function isArchived(channelId: string) {
+  const [row] = await db.select({ archivedAt: channels.archivedAt }).from(channels).where(eq(channels.id, channelId)).limit(1);
+  return !!row?.archivedAt;
+}

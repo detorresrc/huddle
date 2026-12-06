@@ -32,6 +32,7 @@ export function MessageItem({
   onEdit,
   onDelete,
   canModerate = false,
+  readOnly = false,
 }: {
   message: MessageDTO;
   currentUserId: string;
@@ -42,6 +43,8 @@ export function MessageItem({
   onDelete?: (message: MessageDTO) => void;
   /** Team owners and admins may delete other people's messages. */
   canModerate?: boolean;
+  /** Archived channel: show reactions but allow no changes. */
+  readOnly?: boolean;
 }) {
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -167,6 +170,7 @@ export function MessageItem({
               <button
                 key={emoji}
                 onClick={() => onReact(message.id, emoji)}
+                disabled={readOnly}
                 aria-pressed={mine}
                 aria-label={`${emoji} ${users.length}`}
                 className={`rounded-full border px-2 py-0.5 text-xs ${mine ? "border-blue-500 bg-blue-500/10" : "border-black/15 dark:border-white/20"}`}
@@ -183,7 +187,7 @@ export function MessageItem({
         </div>
       )}
 
-      <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
+      {!readOnly && <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
         <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>
         {onOpenThread && (
           <button aria-label="Reply in thread" onClick={() => onOpenThread(message)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><ReplyIcon /></button>
@@ -194,7 +198,7 @@ export function MessageItem({
         {canDelete && (
           <button aria-label="Delete message" onClick={() => onDelete!(message)} className="rounded p-1 text-red-600 hover:bg-red-500/10"><TrashIcon /></button>
         )}
-      </div>
+      </div>}
 
       {picker && (
         <div className="absolute right-3 top-5 z-10 flex gap-1 rounded-md border border-black/10 bg-background p-1 shadow dark:border-white/20">

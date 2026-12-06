@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { canAccessChannel } from "@huddle/db";
 import { ChannelMembers } from "@/components/channel-members";
+import { ChannelOptions } from "@/components/channel-options";
 import { ChatView } from "@/components/chat-view";
 import { ChannelIcon } from "@/components/icons";
-import { getDmPartnerName, listAddableMembers, listChannelMembers, listTeamMembers } from "@/lib/channels";
+import { getDmTitle, listAddableMembers, listChannelMembers, listTeamMembers } from "@/lib/channels";
+import { db } from "@/lib/db";
 import { listChannelMessages } from "@/lib/messages";
 import { getChannelInTeam, getMembership, requireUser } from "@/lib/session";
-import { canAccessChannel } from "@huddle/db";
-import { db } from "@/lib/db";
 
 export default async function ChannelPage({ params }: { params: Promise<{ slug: string; channelId: string }> }) {
   const { slug, channelId } = await params;
@@ -20,34 +21,49 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
   if (!channel || !(await canAccessChannel(db, user.id, channel.id))) notFound();
 
   const { messages, hasMore } = await listChannelMessages(channel.id);
+  const isTeamAdmin = membership.role === "owner" || membership.role === "admin";
+  // Channel creators and team owners/admins manage a channel.
+  const canManage = channel.createdBy === user.id || isTeamAdmin;
+  const archived = !!channel.archivedAt;
+  const isGroupDm = channel.type === "dm" && channel.name.startsWith("gdm_");
 
   let label: React.ReactNode = (
     <>
-      <ChannelIcon type="public" /> {channel.name}
+      <ChannelIcon type={channel.type} /> {channel.name}
     </>
   );
   let placeholder = `Message #${channel.name}`;
-  let headerExtra: React.ReactNode;
   let mentionable: { id: string; name: string }[] = [];
+  let members: { id: string; name: string }[] = [];
+
   if (channel.type === "public") {
     mentionable = (await listTeamMembers(membership.team.id)).filter((m) => m.id !== user.id);
-  } else if (channel.type === "dm") {
-    const partner = await getDmPartnerName(channel.id, user.id);
-    label = partner;
-    placeholder = `Message ${partner}`;
-  } else if (channel.type === "private") {
-    const [members, candidates] = await Promise.all([
-      listChannelMembers(channel.id),
-      listAddableMembers(membership.team.id, channel.id),
-    ]);
-    label = (
-      <>
-        <ChannelIcon type="private" /> {channel.name}
-      </>
-    );
+  } else {
+    members = await listChannelMembers(channel.id);
     mentionable = members.filter((m) => m.id !== user.id);
-    headerExtra = <ChannelMembers slug={slug} channelId={channel.id} members={members} candidates={candidates} />;
   }
+  if (channel.type === "dm") {
+    const title = await getDmTitle(channel.id, user.id);
+    label = title;
+    placeholder = `Message ${title}`;
+  }
+
+  const headerExtra = (
+    <>
+      {(channel.type === "private" || isGroupDm) && (
+        <ChannelMembers
+          slug={slug}
+          channelId={channel.id}
+          members={members}
+          candidates={channel.type === "private" && !archived ? await listAddableMembers(membership.team.id, channel.id) : []}
+          currentUserId={user.id}
+          canRemove={channel.type === "private" && canManage}
+          leaveLabel={isGroupDm ? "Leave conversation" : "Leave channel"}
+        />
+      )}
+      {channel.type !== "dm" && canManage && <ChannelOptions slug={slug} channelId={channel.id} archived={archived} />}
+    </>
+  );
 
   return (
     <ChatView
@@ -57,7 +73,8 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
       composerPlaceholder={placeholder}
       headerExtra={headerExtra}
       mentionCandidates={mentionable}
-      canModerate={membership.role === "owner" || membership.role === "admin"}
+      canModerate={isTeamAdmin}
+      readOnly={archived}
       currentUser={{ id: user.id, name: user.name }}
       initialMessages={messages}
       initialHasMore={hasMore}

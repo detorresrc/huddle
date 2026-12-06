@@ -22,10 +22,13 @@ function Badge({ count, mention }: { count: number; mention?: boolean }) {
 export function SidebarNav({
   slug,
   channels,
+  archived = [],
   dms,
 }: {
   slug: string;
   channels: Item[];
+  /** Read-only channels, listed separately. */
+  archived?: Item[];
   dms: Item[];
 }) {
   const pathname = usePathname();
@@ -68,6 +71,12 @@ export function SidebarNav({
       </Link>
       <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Channels</h3>
       {channels.map(row)}
+      {archived.length > 0 && (
+        <details className="pt-1">
+          <summary className="cursor-pointer select-none px-2 py-1 text-xs opacity-60">Archived ({archived.length})</summary>
+          <div className="opacity-70">{archived.map(row)}</div>
+        </details>
+      )}
       <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Direct messages</h3>
       {dms.map(row)}
     </nav>

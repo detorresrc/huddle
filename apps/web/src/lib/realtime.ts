@@ -26,3 +26,19 @@ export async function publish(topic: string | string[], event: ChannelEvent) {
     console.error("realtime publish error", err);
   }
 }
+
+/** Stops a user's open sockets from receiving these channels' events (after leaving or being removed). */
+export async function revokeChannels(userId: string, channelIds: string[]) {
+  if (channelIds.length === 0) return;
+  try {
+    const res = await fetch(`${INTERNAL_URL}/revoke`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${realtimeSecret()}`, "content-type": "application/json" },
+      body: JSON.stringify({ userId, topics: channelIds.map((id) => `channel:${id}`) }),
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!res.ok) console.error("realtime revoke failed", res.status);
+  } catch (err) {
+    console.error("realtime revoke error", err);
+  }
+}
