@@ -1,50 +1,83 @@
 import "server-only";
-import { and, asc, eq, gte, isNull, lt, or } from "drizzle-orm";
-import { meetingAttendees, meetings, user } from "@huddle/db";
+import { and, asc, eq, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { meetingAttendees, meetings, user, type Meeting } from "@huddle/db";
 import { db } from "./db";
+import { durationMs, icsRecurrenceLines, isOccurrence, nextOccurrence, occurrencesBetween, type Series } from "./recurrence";
 
 export type Rsvp = "pending" | "accepted" | "declined" | "tentative";
 
 export interface CalendarItem {
+  /** Unique per occurrence: `${meetingId}:${occurrenceISO}`. */
+  key: string;
   id: string;
   title: string;
   startsAt: string;
   endsAt: string;
   myStatus: Rsvp | null;
   organizerId: string;
+  recurring: boolean;
 }
 
-/** Scheduled meetings in [from, to) that the user organizes or was invited to. */
+export const toSeries = (m: Meeting): Series => ({
+  startsAt: m.startsAt!,
+  endsAt: m.endsAt,
+  recurrence: m.recurrence,
+  recurrenceUntil: m.recurrenceUntil,
+  timeZone: m.timeZone,
+  skippedOccurrences: m.skippedOccurrences,
+});
+
+/**
+ * The occurrence a detail page should show: the one in `?at=` if it is real, otherwise the
+ * current or next one, otherwise (series over) the first.
+ */
+export function shownOccurrence(m: Meeting, at?: string): Date {
+  if (!m.recurrence) return m.startsAt!;
+  const series = toSeries(m);
+  const requested = at && !Number.isNaN(Date.parse(at)) ? new Date(at) : null;
+  if (requested && isOccurrence(series, requested)) return requested;
+  return nextOccurrence(series, new Date(Date.now() - durationMs(series))) ?? m.startsAt!;
+}
+
+/** Occurrences in [from, to) of scheduled meetings the user organizes or was invited to. */
 export async function listCalendarMeetings(teamId: string, userId: string, from: Date, to: Date): Promise<CalendarItem[]> {
   const rows = await db
-    .select({
-      id: meetings.id,
-      title: meetings.title,
-      startsAt: meetings.startsAt,
-      endsAt: meetings.endsAt,
-      createdBy: meetings.createdBy,
-      myStatus: meetingAttendees.status,
-    })
+    .select({ meeting: meetings, myStatus: meetingAttendees.status })
     .from(meetings)
     .leftJoin(meetingAttendees, and(eq(meetingAttendees.meetingId, meetings.id), eq(meetingAttendees.userId, userId)))
     .where(
       and(
         eq(meetings.teamId, teamId),
         isNull(meetings.cancelledAt),
-        gte(meetings.startsAt, from),
-        lt(meetings.startsAt, to),
+        isNotNull(meetings.startsAt),
         or(eq(meetings.createdBy, userId), eq(meetingAttendees.userId, userId)),
+        or(
+          // one-off meetings inside the window
+          and(isNull(meetings.recurrence), gte(meetings.startsAt, from), lt(meetings.startsAt, to)),
+          // series that have started before the window ends and haven't finished before it begins
+          and(isNotNull(meetings.recurrence), lt(meetings.startsAt, to), or(isNull(meetings.recurrenceUntil), gte(meetings.recurrenceUntil, from))),
+        ),
       ),
-    )
-    .orderBy(asc(meetings.startsAt));
-  return rows.map((r) => ({
-    id: r.id,
-    title: r.title,
-    startsAt: r.startsAt!.toISOString(),
-    endsAt: (r.endsAt ?? r.startsAt!).toISOString(),
-    myStatus: r.myStatus,
-    organizerId: r.createdBy,
-  }));
+    );
+
+  const items: CalendarItem[] = [];
+  for (const { meeting: m, myStatus } of rows) {
+    const series = toSeries(m);
+    const length = durationMs(series);
+    for (const occ of occurrencesBetween(series, from, to)) {
+      items.push({
+        key: `${m.id}:${occ.toISOString()}`,
+        id: m.id,
+        title: m.title,
+        startsAt: occ.toISOString(),
+        endsAt: new Date(occ.getTime() + length).toISOString(),
+        myStatus,
+        organizerId: m.createdBy,
+        recurring: !!m.recurrence,
+      });
+    }
+  }
+  return items.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
 /** The window shown by the calendar page: 90 days back to one year ahead. */
@@ -70,23 +103,39 @@ export async function getMeetingDetail(meetingId: string, userId: string) {
   return { meeting, attendees, organizerName: organizer?.name ?? "Unknown" };
 }
 
-/** Meetings starting in the next `minutes` whose reminder has not gone out. */
+/**
+ * Claims the meetings whose next occurrence starts within `minutes`, once per occurrence.
+ * The conditional UPDATE makes this safe with several app instances running.
+ */
 export async function claimDueReminders(minutes: number) {
   const now = new Date();
   const horizon = new Date(now.getTime() + minutes * 60_000);
-  // The UPDATE ... RETURNING claims each meeting once, even with several app instances running.
-  return db
-    .update(meetings)
-    .set({ reminderSentAt: now })
+  const candidates = await db
+    .select()
+    .from(meetings)
     .where(
       and(
-        isNull(meetings.reminderSentAt),
         isNull(meetings.cancelledAt),
-        gte(meetings.startsAt, now),
-        lt(meetings.startsAt, horizon),
+        isNotNull(meetings.startsAt),
+        or(
+          and(isNull(meetings.recurrence), gte(meetings.startsAt, now), lt(meetings.startsAt, horizon)),
+          and(isNotNull(meetings.recurrence), lt(meetings.startsAt, horizon), or(isNull(meetings.recurrenceUntil), gte(meetings.recurrenceUntil, now))),
+        ),
       ),
-    )
-    .returning();
+    );
+
+  const claimed: { meeting: Meeting; occurrence: Date }[] = [];
+  for (const m of candidates) {
+    const occ = nextOccurrence(toSeries(m), now);
+    if (!occ || occ >= horizon) continue;
+    const [row] = await db
+      .update(meetings)
+      .set({ reminderSentFor: occ, reminderSentAt: now })
+      .where(and(eq(meetings.id, m.id), sql`${meetings.reminderSentFor} is distinct from ${occ.toISOString()}::timestamptz`))
+      .returning();
+    if (row) claimed.push({ meeting: row, occurrence: occ });
+  }
+  return claimed;
 }
 
 export const toIcsDate = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -109,12 +158,15 @@ export function buildIcs(args: {
   id: string;
   title: string;
   description: string | null;
-  startsAt: Date;
-  endsAt: Date;
+  series: Series;
   joinUrl: string;
   organizerName: string;
   cancelled: boolean;
 }) {
+  const { series } = args;
+  const rec = icsRecurrenceLines(series);
+  const start = rec.dtstart || `DTSTART:${toIcsDate(series.startsAt)}`;
+  const end = rec.dtend || `DTEND:${toIcsDate(new Date(series.startsAt.getTime() + durationMs(series)))}`;
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -124,8 +176,9 @@ export function buildIcs(args: {
     "BEGIN:VEVENT",
     `UID:${args.id}@huddle`,
     `DTSTAMP:${toIcsDate(new Date())}`,
-    `DTSTART:${toIcsDate(args.startsAt)}`,
-    `DTEND:${toIcsDate(args.endsAt)}`,
+    start,
+    end,
+    ...rec.extra,
     `SUMMARY:${icsEscape(args.title)}`,
     `DESCRIPTION:${icsEscape([args.description, `Join: ${args.joinUrl}`].filter(Boolean).join("\n\n"))}`,
     `URL:${args.joinUrl}`,
@@ -136,4 +189,3 @@ export function buildIcs(args: {
   ];
   return `${lines.map(fold).join("\r\n")}\r\n`;
 }
-

@@ -16,6 +16,7 @@ export async function startMeeting(channelId: string) {
     throw new Error("Not found");
   }
   const [channel] = await db.select().from(channels).where(eq(channels.id, channelId)).limit(1);
+  if (channel.archivedAt) throw new Error("This channel is archived");
 
   const [meeting] = await db
     .insert(meetings)

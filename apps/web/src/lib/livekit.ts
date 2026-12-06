@@ -1,5 +1,5 @@
 import "server-only";
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
 
 function env(name: string) {
   const v = process.env[name];
@@ -9,6 +9,18 @@ function env(name: string) {
 
 /** URL the browser uses to reach LiveKit (runtime value, so no rebuild is needed to change it). */
 export const livekitPublicUrl = () => env("LIVEKIT_PUBLIC_URL");
+
+/**
+ * URL the server uses for LiveKit's admin API. In Docker this is the internal address
+ * (http://livekit:7880); by default it is derived from the public URL.
+ */
+const livekitApiUrl = () => process.env.LIVEKIT_API_URL ?? livekitPublicUrl().replace(/^ws(s?):\/\//, "http$1://");
+
+let rooms: RoomServiceClient | undefined;
+export function roomService() {
+  rooms ??= new RoomServiceClient(livekitApiUrl(), env("LIVEKIT_API_KEY"), env("LIVEKIT_API_SECRET"));
+  return rooms;
+}
 
 export async function createJoinToken(user: { id: string; name: string }, roomName: string) {
   const at = new AccessToken(env("LIVEKIT_API_KEY"), env("LIVEKIT_API_SECRET"), {

@@ -14,6 +14,10 @@ export function ThreadPanel({
   currentUserId,
   onClose,
   onReact,
+  onEdit,
+  onDelete,
+  canModerate,
+  readOnly,
   onSend,
   onTyping,
   mentionCandidates,
@@ -25,6 +29,10 @@ export function ThreadPanel({
   currentUserId: string;
   onClose: () => void;
   onReact: (messageId: string, emoji: string) => void;
+  onEdit: (messageId: string, body: string) => Promise<string | undefined>;
+  onDelete: (message: MessageDTO) => void;
+  canModerate: boolean;
+  readOnly: boolean;
   onSend: (body: string, fileIds: string[]) => Promise<string | undefined>;
   onTyping: () => void;
   mentionCandidates: { id: string; name: string }[];
@@ -43,14 +51,14 @@ export function ThreadPanel({
       <ul className="flex-1 space-y-1 overflow-y-auto p-2">
         {loading && messages.length === 0 && <li className="p-3 text-sm opacity-60">Loading…</li>}
         {messages.map((m) => (
-          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} />
+          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={readOnly ? undefined : onEdit} onDelete={readOnly ? undefined : onDelete} canModerate={canModerate} readOnly={readOnly} />
         ))}
         <div ref={endRef} />
       </ul>
       <p className="h-5 px-4 text-xs opacity-60" aria-live="polite">
         {typingNames.length > 0 && `${typingNames.join(", ")} ${typingNames.length > 1 ? "are" : "is"} typing…`}
       </p>
-      <Composer channelId={channelId} placeholder="Reply…" onSend={onSend} onTyping={onTyping} mentionCandidates={mentionCandidates} />
+      {!readOnly && <Composer channelId={channelId} placeholder="Reply…" onSend={onSend} onTyping={onTyping} mentionCandidates={mentionCandidates} />}
     </aside>
   );
 }

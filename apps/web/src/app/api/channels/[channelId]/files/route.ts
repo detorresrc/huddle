@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { z } from "zod";
 import { canAccessChannel, files } from "@huddle/db";
+import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { cleanupOrphans, sanitizeFileName, sniffImageType, toFileDTO } from "@/lib/files";
 import { getSession } from "@/lib/session";
@@ -21,6 +22,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
   if (!z.uuid().safeParse(channelId).success || !(await canAccessChannel(db, session.user.id, channelId))) {
     return Response.json({ error: "not found" }, { status: 404 });
   }
+
+  if (await isArchived(channelId)) return Response.json({ error: ARCHIVED_ERROR }, { status: 409 });
 
   const max = maxUploadBytes();
   const declared = Number(req.headers.get("content-length") ?? 0);

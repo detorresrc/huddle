@@ -6,6 +6,16 @@ import type { FormState } from "@/app/actions";
 
 type Person = { id: string; name: string };
 
+// Kept in sync with lib/recurrence.ts (that module is server-side).
+const REPEAT_OPTIONS = [
+  ["", "Does not repeat"],
+  ["daily", "Every day"],
+  ["weekdays", "Every weekday (Mon–Fri)"],
+  ["weekly", "Every week"],
+  ["biweekly", "Every 2 weeks"],
+  ["monthly", "Every month"],
+] as const;
+
 /** `Date` -> value for <input type="datetime-local"> in the viewer's time zone. */
 function toLocalInput(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -34,6 +44,8 @@ export function MeetingForm({
     startsAt: string;
     endsAt: string;
     attendeeIds: string[];
+    recurrence: string;
+    until: string;
   };
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -54,6 +66,10 @@ export function MeetingForm({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [attendeeIds, setAttendeeIds] = useState<string[]>(initial?.attendeeIds ?? []);
+  const [recurrence, setRecurrence] = useState(initial?.recurrence ?? "");
+  const [until, setUntil] = useState(initial?.until ?? "");
+  // The organizer's zone keeps repeats at the same local time across daylight-saving changes.
+  const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
 
   // Moving the start moves the end with it, keeping the same length.
   function onStartChange(value: string) {
@@ -95,6 +111,24 @@ export function MeetingForm({
       {/* The server needs absolute times; these carry the browser's local choice as UTC. */}
       <input type="hidden" name="startsAt" value={toIso(start)} />
       <input type="hidden" name="endsAt" value={toIso(end)} />
+
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">Repeat</span>
+          <select name="recurrence" value={recurrence} onChange={(e) => setRecurrence(e.target.value)} className="input">
+            {REPEAT_OPTIONS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        {recurrence && (
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Ends on (optional)</span>
+            <input type="date" name="until" value={until} onChange={(e) => setUntil(e.target.value)} className="input" />
+          </label>
+        )}
+      </div>
+      <input type="hidden" name="timeZone" value={timeZone} />
 
       <label className="block space-y-1 text-sm">
         <span className="font-medium">Description (optional)</span>

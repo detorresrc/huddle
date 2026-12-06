@@ -7,9 +7,10 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { PushToggle } from "@/components/push-toggle";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { UnreadProvider } from "@/components/unread-provider";
+import { EmailInviteForm } from "@/components/email-invite-form";
 import { DmStarter } from "@/components/dm-starter";
 import { SidebarSync } from "@/components/sidebar-sync";
-import { listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
+import { listArchivedChannels, listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
 import { getMembership, requireUser } from "@/lib/session";
 import { getUnreadActivityCount, getUnreadCounts } from "@/lib/unread";
 
@@ -26,8 +27,9 @@ export default async function TeamLayout({
   if (!membership) notFound();
   const { team, role } = membership;
 
-  const [list, dms, people, counts, activity] = await Promise.all([
+  const [list, archived, dms, people, counts, activity] = await Promise.all([
     listSidebarChannels(team.id, user.id),
+    listArchivedChannels(team.id, user.id),
     listDms(team.id, user.id),
     listTeamMembers(team.id),
     getUnreadCounts(team.id, user.id),
@@ -50,7 +52,8 @@ export default async function TeamLayout({
         <SidebarNav
           slug={slug}
           channels={list.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
-          dms={dms.map((d) => ({ id: d.id, label: d.partnerName }))}
+          archived={archived.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
+          dms={dms.map((d) => ({ id: d.id, label: d.partnerName, type: d.isGroup ? "group" : undefined }))}
         />
 
         <DmStarter slug={slug} people={people.filter((p) => p.id !== user.id)} />
@@ -62,6 +65,9 @@ export default async function TeamLayout({
             <p className="font-medium">Invite link</p>
             <code className="block break-all rounded bg-black/5 p-2 dark:bg-white/10">/join/{team.inviteCode}</code>
           </div>
+        )}
+        {canInvite && (
+          <EmailInviteForm slug={slug} />
         )}
 
         <PushToggle />

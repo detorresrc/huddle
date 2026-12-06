@@ -11,7 +11,7 @@ export const REMINDER_MINUTES = 10;
 /** Notifies attendees (and the organizer) of meetings that start within the next 10 minutes. */
 export async function runReminders() {
   const due = await claimDueReminders(REMINDER_MINUTES);
-  for (const m of due) {
+  for (const { meeting: m, occurrence } of due) {
     try {
       const [team] = await db.select({ slug: teams.slug }).from(teams).where(eq(teams.id, m.teamId)).limit(1);
       const attendees = await db
@@ -24,7 +24,7 @@ export async function runReminders() {
         teamSlug: team.slug,
         meetingId: m.id,
         title: m.title,
-        startsAt: m.startsAt?.toISOString(),
+        startsAt: occurrence.toISOString(),
         authorName: "Reminder",
         preview: `${m.title} starts soon`,
       };

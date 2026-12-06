@@ -48,6 +48,22 @@ Taken in a headless browser with no camera or microphone, so the call shows plac
 
 ![Private channel with its member list.](docs/screenshots/10-private-channel.png)
 
+**Host controls during a call (test video from a fake camera).**
+
+![Host controls during a call (test video from a fake camera).](docs/screenshots/11-host-controls.png)
+
+**A weekly meeting with occurrence and series cancel options.**
+
+![A weekly meeting with occurrence and series cancel options.](docs/screenshots/12-recurring-meeting.png)
+
+**A group conversation.**
+
+![A group conversation.](docs/screenshots/13-group-conversation.png)
+
+**An archived, read-only channel.**
+
+![An archived, read-only channel.](docs/screenshots/14-archived-channel.png)
+
 **Sign in.**
 
 ![Sign in.](docs/screenshots/01-login.png)
@@ -74,3 +90,8 @@ npm run dev:web
 - Notifications: unread badges per channel/DM come from `channel_members.last_read_at` (opening a channel marks it read). The server fans each new message out on `user:<id>` topics (`message.notify`), stores mentions, thread replies and reactions in `notifications` (shown at `/t/<slug>/activity`), and sends web push for DMs, mentions and replies. VAPID keys are generated on first use and stored in the `app_settings` table. Mentions are `@Full Name` with composer autocomplete.
 - Files: the 📎 button (or drag and drop) uploads up to 10 files per message, streamed to `uploads/` under the web app's working directory (a Docker volume in production). Limit: `MAX_UPLOAD_MB` (default 25). Files are served from `/api/files/<id>` only to people who can access the channel. Only PNG/JPEG/GIF/WebP whose bytes match are shown inline; all else is an attachment with `nosniff` and a sandbox CSP. Unattached uploads older than a day are removed on the uploader's next upload.
 - Calendar: `/t/<slug>/calendar` shows a month grid and upcoming list of scheduled meetings you organize or were invited to. Organizers schedule, edit and cancel; invitees answer Accept / Maybe / Decline (answers reset when the time changes). Invites, updates and cancellations go to the activity feed and web push. Each meeting has an `.ics` download. Scheduled meetings are invite-only: the join page and LiveKit token are refused to anyone not invited. A loop started from `instrumentation.ts` checks every 30 seconds and sends a "starts soon" reminder 10 minutes ahead; claiming is atomic in Postgres, so several app instances do not send duplicates.
+- Email (SMTP, `SMTP_*` and `MAIL_FROM`): "Forgot password?" sends a one-hour, single-use reset link and signs the account out everywhere after the reset. Team owners and admins can invite by email; each invite is a single-use link valid for 7 days (only a hash of the token is stored). Meeting invitations, changes and cancellations are emailed one recipient at a time with an `.ics` attachment. Without `SMTP_HOST`, development prints emails to the server log.
+- Messages: authors can edit (shown as "edited") and delete their messages; team owners and admins can delete any message. Deleting removes the text, files, reactions and notifications that quote it. A deleted thread root with replies stays as "This message was deleted." until its last reply is gone.
+- Recurring meetings: daily, weekdays, weekly, every 2 weeks or monthly (start on day 1–28), with an optional end date. Occurrences are calculated in the organizer's time zone, so a 10:00 meeting stays at 10:00 across daylight-saving changes. Edits apply to the series; the organizer can cancel one occurrence or the whole series. Answers apply to the whole series. Each occurrence gets its own reminder, and the `.ics` uses `RRULE`/`EXDATE`.
+- Host controls: the organizer and team owners/admins are hosts. In a call they can mute someone's microphone (that person can unmute themselves), remove someone (they can rejoin), mute everyone, and end the meeting for everyone. Ending an instant meeting closes it for good; a scheduled meeting can be joined again later. Hosts are checked on the server; LiveKit's admin API is reached at `LIVEKIT_API_URL`.
+- Channel management: "New conversation" starts a one-to-one DM or a group conversation (up to 9 people); the same set of people always reuses the same conversation, and group members can leave. The channel creator and team owners/admins can remove people from private channels and archive or unarchive channels. Archived channels are read-only (no messages, reactions, edits, uploads or meetings) and are listed under "Archived"; the team's last open public channel can't be archived. Leaving or being removed takes effect on open connections immediately: the web server tells the realtime gateway (`/revoke`) to drop that person's subscriptions, and leaving a team also clears their private-channel memberships.

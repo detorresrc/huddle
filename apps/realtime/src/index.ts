@@ -32,6 +32,8 @@ interface Client {
 }
 
 const clients = new WeakMap<WebSocket, Client>();
+/** Open sockets per user, so access can be revoked from every tab at once. */
+const socketsByUser = new Map<string, Set<WebSocket>>();
 const topics = new Map<string, Set<WebSocket>>();
 
 function addToTopic(ws: WebSocket, topic: string) {
@@ -88,6 +90,28 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  if (url.pathname === "/revoke" && req.method === "POST") {
+    // Called when someone leaves or is removed from a channel or team: drop their live subscriptions now.
+    if (req.headers.authorization !== `Bearer ${SECRET}`) {
+      res.writeHead(401).end("Unauthorized");
+      return;
+    }
+    try {
+      const { userId, topics: revoked } = JSON.parse(await readBody(req)) as { userId?: string; topics?: string[] };
+      if (typeof userId !== "string" || !Array.isArray(revoked)) {
+        res.writeHead(400).end("Bad request");
+        return;
+      }
+      for (const ws of socketsByUser.get(userId) ?? []) {
+        for (const topic of revoked) if (typeof topic === "string") removeFromTopic(ws, topic);
+      }
+      res.writeHead(204).end();
+    } catch {
+      res.writeHead(400).end("Bad request");
+    }
+    return;
+  }
+
   if (url.pathname === "/publish" && req.method === "POST") {
     if (req.headers.authorization !== `Bearer ${SECRET}`) {
       res.writeHead(401).end("Unauthorized");
@@ -127,6 +151,9 @@ server.on("upgrade", (req, socket, head) => {
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
     clients.set(ws, { userId: payload.uid, userName: payload.name, topics: new Set() });
+    let mine = socketsByUser.get(payload.uid);
+    if (!mine) socketsByUser.set(payload.uid, (mine = new Set()));
+    mine.add(ws);
     wss.emit("connection", ws, req);
   });
 });
@@ -167,6 +194,9 @@ wss.on("connection", (ws) => {
 
   ws.on("close", () => {
     for (const topic of [...client.topics]) removeFromTopic(ws, topic);
+    const mine = socketsByUser.get(client.userId);
+    mine?.delete(ws);
+    if (mine?.size === 0) socketsByUser.delete(client.userId);
   });
 });
 

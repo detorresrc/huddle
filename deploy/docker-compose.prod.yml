@@ -55,9 +55,18 @@ services:
       REALTIME_INTERNAL_SECRET: ${REALTIME_INTERNAL_SECRET:?REALTIME_INTERNAL_SECRET must be set in deploy/.env}
       REALTIME_PUBLIC_URL: wss://${DOMAIN:?DOMAIN must be set in deploy/.env}/ws
       LIVEKIT_PUBLIC_URL: wss://lk.${DOMAIN:?DOMAIN must be set in deploy/.env}
+      # Server-to-LiveKit admin API (host controls) over the internal network.
+      LIVEKIT_API_URL: http://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in deploy/.env}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in deploy/.env}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      # Email (password reset, invites, meeting emails). Optional; leave SMTP_HOST empty to disable.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-Huddle <no-reply@${DOMAIN}>}
     volumes:
       - uploads:/app/uploads
     depends_on:

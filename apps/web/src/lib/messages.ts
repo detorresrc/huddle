@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { messages, reactions, user } from "@huddle/db";
 import type { FileDTO, MessageDTO, ReactionSummary } from "@huddle/shared/events";
 import { filesForMessages, toFileDTO } from "./files";
@@ -15,6 +16,8 @@ type Row = {
   body: string;
   createdAt: Date;
   threadRootId: string | null;
+  editedAt: Date | null;
+  deletedAt: Date | null;
 };
 
 async function reactionsFor(ids: string[]): Promise<Map<string, ReactionSummary>> {
@@ -64,8 +67,12 @@ async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
     createdAt: r.createdAt.toISOString(),
     threadRootId: r.threadRootId,
     replyCount: counts.get(r.id) ?? 0,
-    reactions: rx.get(r.id) ?? {},
-    files: filesByMessage.get(r.id) ?? [],
+    // A deleted message keeps nothing but its place in the conversation.
+    reactions: r.deletedAt ? {} : (rx.get(r.id) ?? {}),
+    files: r.deletedAt ? [] : (filesByMessage.get(r.id) ?? []),
+    editedAt: r.editedAt ? r.editedAt.toISOString() : null,
+    deleted: !!r.deletedAt,
+    ...(r.deletedAt ? { body: "" } : {}),
   }));
 }
 
@@ -77,11 +84,26 @@ const columns = {
   body: messages.body,
   createdAt: messages.createdAt,
   threadRootId: messages.threadRootId,
+  editedAt: messages.editedAt,
+  deletedAt: messages.deletedAt,
 };
+
+const reply = alias(messages, "reply");
+
+/** Live messages, plus deleted thread roots that still have live replies (shown as placeholders). */
+const visible = or(
+  isNull(messages.deletedAt),
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(reply)
+      .where(and(eq(reply.threadRootId, messages.id), isNull(reply.deletedAt))),
+  ),
+);
 
 /** Top-level messages, oldest first. `beforeId` pages backwards. */
 export async function listChannelMessages(channelId: string, beforeId?: string) {
-  const conditions = [eq(messages.channelId, channelId), isNull(messages.threadRootId), isNull(messages.deletedAt)];
+  const conditions = [eq(messages.channelId, channelId), isNull(messages.threadRootId), visible!];
   if (beforeId) {
     conditions.push(
       lt(messages.createdAt, sql`(select created_at from messages where id = ${beforeId} and channel_id = ${channelId})`),
@@ -109,8 +131,8 @@ export async function listThread(channelId: string, rootId: string) {
     .where(
       and(
         eq(messages.channelId, channelId),
-        isNull(messages.deletedAt),
-        sql`(${messages.id} = ${rootId} or ${messages.threadRootId} = ${rootId})`,
+        // The root may be a placeholder; replies must be live.
+        or(and(eq(messages.id, rootId), visible), and(eq(messages.threadRootId, rootId), isNull(messages.deletedAt))),
       ),
     )
     .orderBy(asc(messages.createdAt))
@@ -118,12 +140,12 @@ export async function listThread(channelId: string, rootId: string) {
   return toDTOs(rows);
 }
 
-export async function getMessageDTO(id: string) {
+export async function getMessageDTO(id: string, { includeDeleted = false } = {}) {
   const rows = await db
     .select(columns)
     .from(messages)
     .innerJoin(user, eq(user.id, messages.authorId))
-    .where(and(eq(messages.id, id), isNull(messages.deletedAt)))
+    .where(includeDeleted ? eq(messages.id, id) : and(eq(messages.id, id), isNull(messages.deletedAt)))
     .limit(1);
   return (await toDTOs(rows))[0] ?? null;
 }

@@ -103,6 +103,27 @@ export const teamMembers = pgTable(
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
 );
 
+/** An emailed, single-use invitation to join a team. Only a hash of the token is stored. */
+export const teamInvitations = pgTable(
+  "team_invitations",
+  {
+    id: id(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedBy: text("accepted_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("team_invitations_team_idx").on(t.teamId)],
+);
+
 export const channelType = pgEnum("channel_type", ["public", "private", "dm"]);
 
 /** A channel also holds DMs (type = "dm"). DMs live inside a team. */
@@ -119,6 +140,8 @@ export const channels = pgTable(
     createdBy: text("created_by")
       .notNull()
       .references(() => user.id),
+    /** Archived channels stay readable but accept no new messages. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -212,6 +235,8 @@ export const files = pgTable(
 
 export const rsvpStatus = pgEnum("rsvp_status", ["pending", "accepted", "declined", "tentative"]);
 
+export const meetingRecurrence = pgEnum("meeting_recurrence", ["daily", "weekdays", "weekly", "biweekly", "monthly"]);
+
 export const meetings = pgTable(
   "meetings",
   {
@@ -233,7 +258,19 @@ export const meetings = pgTable(
       .references(() => user.id),
     /** Set once the "starting soon" reminder has gone out, so it is sent only once. */
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    /** Start of the occurrence the last reminder was for (recurring meetings remind once per occurrence). */
+    reminderSentFor: timestamp("reminder_sent_for", { withTimezone: true }),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    /** Repeat rule. Null means the meeting happens once. */
+    recurrence: meetingRecurrence("recurrence"),
+    /** Last moment an occurrence may start (end of the chosen day in `timeZone`). Null repeats forever. */
+    recurrenceUntil: timestamp("recurrence_until", { withTimezone: true }),
+    /** Organizer's IANA time zone. Repeats keep the same local time across daylight-saving changes. */
+    timeZone: text("time_zone").notNull().default("UTC"),
+    /** Start times (ISO) of single occurrences that were cancelled. */
+    skippedOccurrences: jsonb("skipped_occurrences").$type<string[]>().notNull().default([]),
+    /** Set when a host ends an instant meeting for everyone; it can't be rejoined afterwards. */
+    endedAt: timestamp("ended_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("meetings_team_starts_idx").on(t.teamId, t.startsAt)],

@@ -2,10 +2,12 @@
 
 import "@livekit/components-styles";
 import { LiveKitRoom, PreJoin, VideoConference, type LocalUserChoices } from "@livekit/components-react";
+import { DisconnectReason } from "livekit-client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { HostControls } from "./host-controls";
 
-type Joined = { choices: LocalUserChoices; token: string; url: string };
+type Joined = { choices: LocalUserChoices; token: string; url: string; isHost: boolean };
 
 /** Turns browser media errors into advice. Device problems don't stop anyone from joining. */
 function describeDeviceError(e: Error) {
@@ -37,20 +39,31 @@ export function MeetingRoom({
   const [error, setError] = useState<string>();
   const [deviceNote, setDeviceNote] = useState<string>();
   const [joining, setJoining] = useState(false);
+  const [ended, setEnded] = useState<string>();
 
   async function join(choices: LocalUserChoices) {
     setError(undefined);
     setJoining(true);
     try {
       const res = await fetch(`/api/meetings/${meetingId}/token`, { method: "POST" });
-      if (!res.ok) throw new Error("Could not get a meeting token");
-      const { token, url } = (await res.json()) as { token: string; url: string };
-      setJoined({ choices, token, url });
+      const data = (await res.json().catch(() => ({}))) as { token?: string; url?: string; isHost?: boolean; error?: string };
+      if (!res.ok || !data.token || !data.url) throw new Error(data.error ?? "Could not get a meeting token");
+      setJoined({ choices, token: data.token, url: data.url, isHost: !!data.isHost });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not join the meeting");
     } finally {
       setJoining(false);
     }
+  }
+
+  if (ended) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 bg-neutral-950 p-6 text-white">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        <p role="status">{ended}</p>
+        <button onClick={() => router.push(backHref)} className="btn-primary">Back</button>
+      </main>
+    );
   }
 
   if (!joined) {
@@ -72,7 +85,7 @@ export function MeetingRoom({
     );
   }
 
-  const { choices, token, url } = joined;
+  const { choices, token, url, isHost } = joined;
   return (
     <LiveKitRoom
       data-lk-theme="default"
@@ -82,10 +95,17 @@ export function MeetingRoom({
       connect
       video={choices.videoEnabled ? { deviceId: choices.videoDeviceId } : false}
       audio={choices.audioEnabled ? { deviceId: choices.audioDeviceId } : false}
-      onDisconnected={() => router.push(backHref)}
+      onDisconnected={(reason) => {
+        if (reason === DisconnectReason.ROOM_DELETED) setEnded("A host ended the meeting for everyone.");
+        else if (reason === DisconnectReason.PARTICIPANT_REMOVED) setEnded("A host removed you from the meeting.");
+        else router.push(backHref);
+      }}
       onError={(e) => setError(e.message)}
     >
-      <VideoConference />
+      <div className="relative h-full">
+        <VideoConference />
+        {isHost && <HostControls meetingId={meetingId} />}
+      </div>
     </LiveKitRoom>
   );
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { updateScheduledMeeting } from "@/app/calendar-actions";
 import { MeetingForm } from "@/components/meeting-form";
 import { getMeetingDetail } from "@/lib/calendar";
+import { untilDateString } from "@/lib/recurrence";
 import { listTeamMembers } from "@/lib/channels";
 import { getMembership, requireUser } from "@/lib/session";
 
@@ -35,6 +36,8 @@ export default async function EditMeetingPage({ params }: { params: Promise<{ sl
             startsAt: meeting.startsAt!.toISOString(),
             endsAt: (meeting.endsAt ?? meeting.startsAt!).toISOString(),
             attendeeIds: attendees.filter((a) => a.id !== user.id).map((a) => a.id),
+            recurrence: meeting.recurrence ?? "",
+            until: untilDateString(meeting.recurrenceUntil, meeting.timeZone),
           }}
         />
       </div>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { CalendarItem } from "@/lib/calendar";
+import { RepeatIcon } from "./icons";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -64,12 +65,13 @@ export function CalendarView({ slug, items }: { slug: string; items: CalendarIte
               <div className={`mb-1 inline-block rounded-full px-1.5 text-xs ${sameDay(d, today) ? "bg-blue-600 text-white" : ""}`}>{d.getDate()}</div>
               <ul className="space-y-0.5">
                 {events.map((e) => (
-                  <li key={e.id}>
+                  <li key={e.key}>
                     <Link
-                      href={`/t/${slug}/calendar/${e.id}`}
+                      href={`/t/${slug}/calendar/${e.id}?at=${encodeURIComponent(e.startsAt)}`}
                       className={`block truncate rounded bg-blue-500/15 px-1 text-xs hover:bg-blue-500/25 ${e.myStatus === "declined" ? "line-through opacity-60" : ""}`}
                       title={e.title}
                     >
+                      {e.recurring && <RepeatIcon size={10} aria-label="Repeats" className="mr-0.5 inline-block align-[-1px]" />}
                       <span suppressHydrationWarning>{new Date(e.startsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span> {e.title}
                     </Link>
                   </li>
@@ -85,9 +87,12 @@ export function CalendarView({ slug, items }: { slug: string; items: CalendarIte
         {upcoming.length === 0 && <p className="text-sm opacity-60">No upcoming meetings.</p>}
         <ul className="space-y-1">
           {upcoming.map((e) => (
-            <li key={e.id}>
-              <Link href={`/t/${slug}/calendar/${e.id}`} className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10">
-                <span className="truncate font-medium">{e.title}</span>
+            <li key={e.key}>
+              <Link href={`/t/${slug}/calendar/${e.id}?at=${encodeURIComponent(e.startsAt)}`} className="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/10">
+                <span className="flex items-center gap-1.5 truncate font-medium">
+                  {e.recurring && <RepeatIcon size={14} aria-label="Repeats" className="inline-block shrink-0 opacity-60" />}
+                  {e.title}
+                </span>
                 <span className="shrink-0 text-sm opacity-70" suppressHydrationWarning>
                   {new Date(e.startsAt).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                 </span>

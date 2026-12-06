@@ -56,6 +56,14 @@ docker run --rm -v huddle_uploads:/data -v "$PWD":/backup alpine tar czf /backup
 
 Restore into an empty database with `gunzip -c file.sql.gz | docker compose ... exec -T postgres psql -U huddle huddle`. Run the dump from cron and copy it off the server.
 
+## Email
+
+Password reset, team invites by email, and meeting invitations need an SMTP server. Any provider works (for example Postmark, Mailgun, Amazon SES, or your mail host). Fill in the `SMTP_*` and `MAIL_FROM` lines in `deploy/.env`, then run `docker compose ... up -d` again. Use port 587 with `SMTP_SECURE=false` (STARTTLS) or port 465 with `SMTP_SECURE=true`.
+
+For mail to arrive in inboxes rather than spam, send from a domain whose SPF and DKIM records your provider has set up.
+
+Without SMTP the app still works, but "Forgot password?" emails and invitations are not delivered; the web container logs `email not sent`.
+
 ## Uploads
 
 Files are stored on local disk in the `uploads` volume (limit 25 MB each; set `MAX_UPLOAD_MB` in `deploy/.env` to change it). Images are shown inline only when their contents really are PNG, JPEG, GIF or WebP; everything else downloads as an attachment.

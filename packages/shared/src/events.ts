@@ -22,11 +22,19 @@ export interface MessageDTO {
   replyCount: number;
   reactions: ReactionSummary;
   files: FileDTO[];
+  /** Set when the body was changed after posting. */
+  editedAt: string | null;
+  /** A deleted message kept only as a placeholder because it still has thread replies. */
+  deleted: boolean;
 }
 
 export type ChannelEvent =
   | { type: "message.created"; message: MessageDTO; rootReplyCount?: number }
   | { type: "reaction.updated"; messageId: string; reactions: ReactionSummary }
+  /** A message was edited, or deleted but kept as a placeholder (`message.deleted === true`). */
+  | { type: "message.updated"; message: MessageDTO }
+  /** A message was removed. `rootReplyCount` is the root's new count when a reply was removed. */
+  | { type: "message.deleted"; messageId: string; threadRootId: string | null; rootReplyCount?: number }
   | { type: "typing"; userId: string; userName: string; threadRootId?: string | null }
   /** Sent on `user:<id>`: the user's channel list changed (added to a channel, new DM). */
   | { type: "channels.changed" }

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { INLINE_IMAGE_TYPES, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
+import { useRef, useState } from "react";
+import { INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
 import { formatSize } from "@/lib/upload";
-import { FileIcon, ReplyIcon, SmileIcon } from "./icons";
+import { FileIcon, PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
 
 // Only http(s) links and in-app meeting links become clickable.
 const LINK_RE = /(https?:\/\/[^\s<]+|\/m\/[0-9a-f-]{36})/g;
@@ -29,13 +29,68 @@ export function MessageItem({
   currentUserId,
   onReact,
   onOpenThread,
+  onEdit,
+  onDelete,
+  canModerate = false,
+  readOnly = false,
 }: {
   message: MessageDTO;
   currentUserId: string;
   onReact: (messageId: string, emoji: string) => void;
   onOpenThread?: (message: MessageDTO) => void;
+  /** Saves new text; resolves with an error message, or undefined on success. */
+  onEdit?: (messageId: string, body: string) => Promise<string | undefined>;
+  onDelete?: (message: MessageDTO) => void;
+  /** Team owners and admins may delete other people's messages. */
+  canModerate?: boolean;
+  /** Archived channel: show reactions but allow no changes. */
+  readOnly?: boolean;
 }) {
   const [picker, setPicker] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [editError, setEditError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const editRef = useRef<HTMLTextAreaElement>(null);
+
+  const mine = message.authorId === currentUserId;
+  const canEdit = !!onEdit && mine && !message.deleted;
+  const canDelete = !!onDelete && !message.deleted && (mine || canModerate);
+
+  function startEdit() {
+    setDraft(message.body);
+    setEditError(undefined);
+    setEditing(true);
+    requestAnimationFrame(() => {
+      const el = editRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  }
+
+  async function saveEdit() {
+    if (!onEdit || saving) return;
+    setSaving(true);
+    const err = await onEdit(message.id, draft);
+    setSaving(false);
+    if (err) setEditError(err);
+    else setEditing(false);
+  }
+
+  if (message.deleted) {
+    return (
+      <li className="group relative rounded-lg px-3 py-2" data-message-id={message.id}>
+        <p className="text-sm italic opacity-60">This message was deleted.</p>
+        {onOpenThread && message.replyCount > 0 && (
+          <button onClick={() => onOpenThread(message)} className="mt-1 text-xs text-blue-600 hover:underline">
+            {message.replyCount} {message.replyCount === 1 ? "reply" : "replies"}
+          </button>
+        )}
+      </li>
+    );
+  }
   const chips = Object.entries(message.reactions).filter(([, users]) => users.length > 0);
 
   return (
@@ -43,8 +98,44 @@ export function MessageItem({
       <div className="flex items-baseline gap-2">
         <span className="font-medium">{message.authorName}</span>
         <time className="text-xs opacity-50" dateTime={message.createdAt} suppressHydrationWarning>{formatTime(message.createdAt)}</time>
+        {message.editedAt && (
+          <span className="text-xs opacity-50" title={`Edited ${new Date(message.editedAt).toLocaleString()}`} suppressHydrationWarning>
+            (edited)
+          </span>
+        )}
       </div>
-      {message.body && <p className="whitespace-pre-wrap break-words text-sm">{renderBody(message.body)}</p>}
+      {editing ? (
+        <div className="mt-1 space-y-1">
+          <textarea
+            ref={editRef}
+            value={draft}
+            rows={Math.min(8, Math.max(2, draft.split("\n").length))}
+            maxLength={MAX_MESSAGE_LENGTH}
+            aria-label="Edited message text"
+            className="input resize-none"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setEditing(false);
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void saveEdit();
+              }
+            }}
+          />
+          <div className="flex items-center gap-2 text-xs">
+            <button onClick={() => void saveEdit()} disabled={saving} className="btn-primary px-3 py-1 text-xs">
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button onClick={() => setEditing(false)} className="underline opacity-70">Cancel</button>
+            <span className="opacity-50">Enter to save, Esc to cancel</span>
+            {editError && <span role="alert" className="text-red-600">{editError}</span>}
+          </div>
+        </div>
+      ) : (
+        message.body && <p className="whitespace-pre-wrap break-words text-sm">{renderBody(message.body)}</p>
+      )}
       {message.files.length > 0 && (
         <ul aria-label="Files" className="mt-1 flex flex-wrap gap-2">
           {message.files.map((f) =>
@@ -79,6 +170,7 @@ export function MessageItem({
               <button
                 key={emoji}
                 onClick={() => onReact(message.id, emoji)}
+                disabled={readOnly}
                 aria-pressed={mine}
                 aria-label={`${emoji} ${users.length}`}
                 className={`rounded-full border px-2 py-0.5 text-xs ${mine ? "border-blue-500 bg-blue-500/10" : "border-black/15 dark:border-white/20"}`}
@@ -95,12 +187,18 @@ export function MessageItem({
         </div>
       )}
 
-      <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
+      {!readOnly && <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
         <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>
         {onOpenThread && (
           <button aria-label="Reply in thread" onClick={() => onOpenThread(message)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><ReplyIcon /></button>
         )}
-      </div>
+        {canEdit && !editing && (
+          <button aria-label="Edit message" onClick={startEdit} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><PencilIcon /></button>
+        )}
+        {canDelete && (
+          <button aria-label="Delete message" onClick={() => onDelete!(message)} className="rounded p-1 text-red-600 hover:bg-red-500/10"><TrashIcon /></button>
+        )}
+      </div>}
 
       {picker && (
         <div className="absolute right-3 top-5 z-10 flex gap-1 rounded-md border border-black/10 bg-background p-1 shadow dark:border-white/20">
