@@ -64,6 +64,10 @@ Taken in a headless browser with no camera or microphone, so the call shows plac
 
 ![An archived, read-only channel.](docs/screenshots/14-archived-channel.png)
 
+**Profile pictures next to messages and in the sidebar.**
+
+![Profile pictures next to messages and in the sidebar.](docs/screenshots/15-profile-picture.png)
+
 **Sign in.**
 
 ![Sign in.](docs/screenshots/01-login.png)
@@ -95,3 +99,5 @@ npm run dev:web
 - Recurring meetings: daily, weekdays, weekly, every 2 weeks or monthly (start on day 1–28), with an optional end date. Occurrences are calculated in the organizer's time zone, so a 10:00 meeting stays at 10:00 across daylight-saving changes. Edits apply to the series; the organizer can cancel one occurrence or the whole series. Answers apply to the whole series. Each occurrence gets its own reminder, and the `.ics` uses `RRULE`/`EXDATE`.
 - Host controls: the organizer and team owners/admins are hosts. In a call they can mute someone's microphone (that person can unmute themselves), remove someone (they can rejoin), mute everyone, and end the meeting for everyone. Ending an instant meeting closes it for good; a scheduled meeting can be joined again later. Hosts are checked on the server; LiveKit's admin API is reached at `LIVEKIT_API_URL`.
 - Channel management: "New conversation" starts a one-to-one DM or a group conversation (up to 9 people); the same set of people always reuses the same conversation, and group members can leave. The channel creator and team owners/admins can remove people from private channels and archive or unarchive channels. Archived channels are read-only (no messages, reactions, edits, uploads or meetings) and are listed under "Archived"; the team's last open public channel can't be archived. Leaving or being removed takes effect on open connections immediately: the web server tells the realtime gateway (`/revoke`) to drop that person's subscriptions, and leaving a team also clears their private-channel memberships.
+- Profile (`/profile`, from your name in the sidebar): change your display name; upload a profile picture (PNG/JPEG/GIF/WebP up to 2 MB, checked by content) shown next to messages and in the sidebar, visible only to people who share a team with you; change your email (a confirmation link goes to the new address and the email changes when it's opened; needs SMTP); change your password (current password required, option to sign out other devices).
+- Two-factor authentication: authenticator-app codes (TOTP) set up with a QR code, plus 10 single-use backup codes. A code must be confirmed before it turns on; turning it off or making new backup codes needs the password. Sign-in then asks for a code, with an option to trust the device for 30 days. Better Auth limits two-factor requests to 3 per 10 seconds and locks two-factor sign-in after 10 wrong codes.

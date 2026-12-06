@@ -7,6 +7,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { PushToggle } from "@/components/push-toggle";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { UnreadProvider } from "@/components/unread-provider";
+import { Avatar } from "@/components/avatar";
 import { CopyLink } from "@/components/copy-link";
 import { EmailInviteForm } from "@/components/email-invite-form";
 import { appUrl } from "@/lib/app-url";
@@ -74,7 +75,10 @@ export default async function TeamLayout({
 
         <PushToggle />
         <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs dark:border-white/15">
-          <span className="truncate opacity-70">{user.name}</span>
+          <Link href="/profile" className="flex min-w-0 items-center gap-2 hover:underline" title="Your profile">
+            <Avatar name={user.name} image={user.image} size={24} />
+            <span className="truncate">{user.name}</span>
+          </Link>
           <SignOutButton />
         </div>
         {role !== "owner" && (

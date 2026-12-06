@@ -13,6 +13,7 @@ type Row = {
   channelId: string;
   authorId: string;
   authorName: string;
+  authorImage: string | null;
   body: string;
   createdAt: Date;
   threadRootId: string | null;
@@ -63,6 +64,7 @@ async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
     channelId: r.channelId,
     authorId: r.authorId,
     authorName: r.authorName,
+    authorImage: r.authorImage,
     body: r.body,
     createdAt: r.createdAt.toISOString(),
     threadRootId: r.threadRootId,
@@ -81,6 +83,7 @@ const columns = {
   channelId: messages.channelId,
   authorId: messages.authorId,
   authorName: user.name,
+  authorImage: user.image,
   body: messages.body,
   createdAt: messages.createdAt,
   threadRootId: messages.threadRootId,
