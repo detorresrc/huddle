@@ -15,6 +15,8 @@ export interface MessageDTO {
   channelId: string;
   authorId: string;
   authorName: string;
+  /** Profile picture URL, or null to show initials. */
+  authorImage: string | null;
   body: string;
   createdAt: string;
   threadRootId: string | null;
