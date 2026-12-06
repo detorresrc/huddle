@@ -8,6 +8,7 @@ One Docker Compose stack: Caddy (HTTPS), the web app, the realtime gateway, Post
 - A domain you control, with two DNS records pointing at the server's public IP:
   - `A` for `meet.example.com` (the app)
   - `A` for `lk.meet.example.com` (LiveKit signaling)
+- Optional but recommended: an SMTP account for email (see [Email](#email)).
 - Firewall rules open to the internet:
 
 | Port | Protocol | Used by |
@@ -24,28 +25,98 @@ Postgres, the web app, and the realtime gateway are not published to the host.
 ```sh
 git clone <your repo> huddle && cd huddle
 deploy/gen-env.sh meet.example.com        # writes deploy/.env with random secrets (mode 600)
+nano deploy/.env                          # optional: fill in the SMTP_* lines to turn on email
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env logs -f
 ```
 
-Open `https://meet.example.com`, create an account, then create a team. Caddy requests the certificates on first start, so DNS must already resolve.
+Open `https://meet.example.com`, create an account, then create a team. Caddy requests the certificates on first start, so DNS must already resolve. The account that creates a team is its owner; owners and admins can invite people, archive channels and act as meeting hosts.
 
 `deploy/.env` holds every secret. Keep it out of git (it is ignored) and back it up. Changing `POSTGRES_PASSWORD` after the first start does not change the password inside the existing database volume.
+
+To save typing, the commands below use an alias:
+
+```sh
+alias dc='docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env'
+```
+
+## Settings (`deploy/.env`)
+
+`gen-env.sh` fills in the required lines. Everything else is optional.
+
+| Setting | Required | What it does |
+|---|---|---|
+| `DOMAIN` | yes | Public hostname of the app. LiveKit is served at `lk.DOMAIN`. Links in emails use `https://DOMAIN`. |
+| `POSTGRES_PASSWORD` | yes | Database password (set once; see the note above). |
+| `BETTER_AUTH_SECRET` | yes | Signs sign-in sessions and password-reset tokens. Changing it signs everyone out. |
+| `REALTIME_INTERNAL_SECRET` | yes | Shared by the web app and realtime gateway for publishing events, revoking access, and signing WebSocket tickets. |
+| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | yes | LiveKit credentials. Used for call tokens and for host controls (mute, remove, end for all). |
+| `SMTP_HOST` | no | SMTP server. Empty means email is off. |
+| `SMTP_PORT` | no | Default `587`. |
+| `SMTP_SECURE` | no | `false` for port 587 (STARTTLS), `true` for port 465 (TLS from the start). |
+| `SMTP_USER`, `SMTP_PASS` | no | SMTP login. Leave `SMTP_USER` empty for servers without authentication. |
+| `MAIL_FROM` | no | Sender, e.g. `Huddle <no-reply@meet.example.com>`. Defaults to `no-reply@DOMAIN`. |
+| `MAX_UPLOAD_MB` | no | Per-file upload limit. Default `25`. |
+
+After changing `deploy/.env`, apply it with `dc up -d` (no rebuild needed).
+
+## Email
+
+Email powers:
+
+- **"Forgot password?"** A reset link that works once, for one hour. Resetting signs the account out on every device.
+- **Invite by email.** Team owners and admins enter addresses in the sidebar. Each invitation is a single-use link that expires after 7 days.
+- **Meeting emails.** Invitations, changes and cancellations (including a single cancelled occurrence of a repeating meeting), each with a `.ics` attachment that calendar apps can import. Every recipient gets their own email, so addresses aren't shared.
+
+Any SMTP provider works, for example Postmark, Mailgun, Amazon SES, Brevo, or your mail host. Example for a provider on port 587:
+
+```ini
+SMTP_HOST=smtp.example-provider.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-smtp-username
+SMTP_PASS=your-smtp-password
+MAIL_FROM=Huddle <no-reply@meet.example.com>
+```
+
+Then run `dc up -d` and test it: sign out, click **Forgot password?**, and enter your account's email.
+
+For mail to reach inboxes rather than spam, send from a domain your provider has verified, with its SPF and DKIM DNS records in place. Many VPS providers block outgoing port 25; use 587 or 465.
+
+Without SMTP the app still works, but reset links and invitations are not delivered and the web container logs `email not sent (SMTP_HOST is not set)`. The plain **Invite link** in the sidebar works without email.
 
 ## Update
 
 ```sh
 git pull
-docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
+dc up -d --build
 ```
 
-The `migrate` service runs pending database migrations before the app and gateway start.
+The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
+
+### Upgrading a server deployed before email and recurring meetings
+
+This release adds three migrations (team invitations, meeting repeats and host controls, channel archiving). They run automatically. Two things to do by hand:
+
+1. **Add the email lines to `deploy/.env`.** `gen-env.sh` only writes them for new installs, and it won't overwrite an existing file. Copy the `SMTP_*` and `MAIL_FROM` lines from [Email](#email) and fill them in, or leave `SMTP_HOST` empty to keep email off.
+2. **Rebuild everything**, including the realtime gateway (it gained the access-revocation endpoint): `dc up -d --build`.
+
+`LIVEKIT_API_URL` (used by host controls) is set in the Compose file to LiveKit's internal address, so it needs no change.
+
+Back up first (next section). The migrations only add tables and columns, so the old data stays as it was.
+
+## Check that it works
+
+After a deploy or update:
+
+1. Sign in, open a channel, and send a message from two browsers: it should appear in the other one without reloading. A yellow "Connecting…" banner that never goes away means the WebSocket at `wss://DOMAIN/ws` isn't getting through.
+2. Start a meeting and join from a second device. You should see and hear each other. As the organizer, open **Host controls** and try **Mute** on the other person.
+3. If email is on, request a password reset and accept an emailed team invite.
 
 ## Back up
 
 ```sh
-docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T postgres \
-  pg_dump -U huddle huddle | gzip > huddle-$(date +%F).sql.gz
+dc exec -T postgres pg_dump -U huddle huddle | gzip > huddle-$(date +%F).sql.gz
 ```
 
 Uploaded files are in the `uploads` Docker volume, so back that up too, for example:
@@ -54,25 +125,30 @@ Uploaded files are in the `uploads` Docker volume, so back that up too, for exam
 docker run --rm -v huddle_uploads:/data -v "$PWD":/backup alpine tar czf /backup/uploads-$(date +%F).tar.gz -C /data .
 ```
 
-Restore into an empty database with `gunzip -c file.sql.gz | docker compose ... exec -T postgres psql -U huddle huddle`. Run the dump from cron and copy it off the server.
-
-## Email
-
-Password reset, team invites by email, and meeting invitations need an SMTP server. Any provider works (for example Postmark, Mailgun, Amazon SES, or your mail host). Fill in the `SMTP_*` and `MAIL_FROM` lines in `deploy/.env`, then run `docker compose ... up -d` again. Use port 587 with `SMTP_SECURE=false` (STARTTLS) or port 465 with `SMTP_SECURE=true`.
-
-For mail to arrive in inboxes rather than spam, send from a domain whose SPF and DKIM records your provider has set up.
-
-Without SMTP the app still works, but "Forgot password?" emails and invitations are not delivered; the web container logs `email not sent`.
+Restore into an empty database with `gunzip -c file.sql.gz | dc exec -T postgres psql -U huddle huddle`. Run the dump from cron and copy it off the server.
 
 ## Uploads
 
-Files are stored on local disk in the `uploads` volume (limit 25 MB each; set `MAX_UPLOAD_MB` in `deploy/.env` to change it). Images are shown inline only when their contents really are PNG, JPEG, GIF or WebP; everything else downloads as an attachment.
+Files are stored on local disk in the `uploads` volume (limit 25 MB each; set `MAX_UPLOAD_MB` to change it). Images are shown inline only when their contents really are PNG, JPEG, GIF or WebP; everything else downloads as an attachment. Deleting a message deletes its files from disk.
 
 ## How the pieces connect
 
-- `https://DOMAIN/` goes to the web app. `https://DOMAIN/ws` goes to the realtime gateway. Only `/ws` is exposed; the gateway's `/publish` endpoint is reachable only from the web container.
+- `https://DOMAIN/` goes to the web app. `https://DOMAIN/ws` goes to the realtime gateway. Only `/ws` is exposed; the gateway's `/publish` and `/revoke` endpoints are reachable only from the web container and require `REALTIME_INTERNAL_SECRET`.
 - `https://lk.DOMAIN` is LiveKit signaling. Audio and video travel directly to the server on UDP 7882 (or TCP 7881).
+- Host controls: the web app checks that the caller is a host (meeting organizer, or team owner/admin) and then calls LiveKit's admin API at `http://livekit:7880` on the internal network.
+- Meeting reminders ("starts soon", 10 minutes ahead, once per occurrence) are sent by a loop inside the web container. If you run several web containers, each reminder is still sent only once.
 - Browsers need HTTPS for camera and microphone access, which Caddy provides.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| Certificates fail on first start | DNS for `DOMAIN` or `lk.DOMAIN` doesn't point at the server yet, or port 80/443 is blocked. `dc logs caddy`. |
+| Calls connect but there is no audio or video | UDP 7882 and TCP 7881 aren't open in the firewall (check both the server and your cloud provider's firewall). |
+| "Host controls" show an error | The web container can't reach LiveKit. `dc logs web` shows `moderation failed`; make sure the `livekit` service is running. |
+| No emails arrive | `dc logs web` shows `email send failed` with the provider's reason (wrong login, unverified sender, blocked port). Check spam folders and the provider's sending log. |
+| Reset or invite links point to the wrong address | `DOMAIN` in `deploy/.env` doesn't match the address people use. Fix it and run `dc up -d`. |
+| Everyone was signed out | `BETTER_AUTH_SECRET` changed. |
 
 ## Known limits
 
