@@ -57,6 +57,7 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
       composerPlaceholder={placeholder}
       headerExtra={headerExtra}
       mentionCandidates={mentionable}
+      canModerate={membership.role === "owner" || membership.role === "admin"}
       currentUser={{ id: user.id, name: user.name }}
       initialMessages={messages}
       initialHasMore={hasMore}

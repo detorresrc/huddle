@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { channelTopic, type ChannelEvent, type MessageDTO } from "@huddle/shared/events";
 import {
+  deleteMessage,
+  editMessage,
   loadLatestMessages,
   loadOlderMessages,
   loadThread,
@@ -32,6 +34,7 @@ export function ChatView({
   composerPlaceholder,
   headerExtra,
   mentionCandidates,
+  canModerate = false,
   currentUser,
   initialMessages,
   initialHasMore,
@@ -42,6 +45,8 @@ export function ChatView({
   composerPlaceholder: string;
   headerExtra?: React.ReactNode;
   mentionCandidates: { id: string; name: string }[];
+  /** Team owners and admins may delete anyone's messages. */
+  canModerate?: boolean;
   currentUser: { id: string; name: string };
   initialMessages: MessageDTO[];
   initialHasMore: boolean;
@@ -87,6 +92,26 @@ export function ChatView({
     setThread((t) => (t ? { ...t, messages: t.messages.map((m) => (m.id === messageId ? { ...m, reactions } : m)) } : t));
   }, []);
 
+  /** Replaces a message wherever it is shown (channel list, open thread). */
+  const applyUpdated = useCallback((m: MessageDTO) => {
+    const swap = (x: MessageDTO) => (x.id === m.id ? { ...m, replyCount: m.replyCount || x.replyCount } : x);
+    setMessages((list) => list.map(swap));
+    setThread((t) => (t ? { ...t, root: t.root.id === m.id ? swap(t.root) : t.root, messages: t.messages.map(swap) } : t));
+  }, []);
+
+  const applyDeleted = useCallback((messageId: string, threadRootId: string | null, rootReplyCount?: number) => {
+    setMessages((list) =>
+      list
+        .filter((x) => x.id !== messageId)
+        .map((x) => (threadRootId && x.id === threadRootId && rootReplyCount !== undefined ? { ...x, replyCount: rootReplyCount } : x)),
+    );
+    setThread((t) => {
+      if (!t) return t;
+      if (t.root.id === messageId) return null; // the whole thread is gone
+      return { ...t, messages: t.messages.filter((x) => x.id !== messageId) };
+    });
+  }, []);
+
   /* ------------------------------ realtime ------------------------------- */
 
   useEffect(() => {
@@ -101,6 +126,10 @@ export function ChatView({
         });
       } else if (event.type === "reaction.updated") {
         applyReactions(event.messageId, event.reactions);
+      } else if (event.type === "message.updated") {
+        applyUpdated(event.message);
+      } else if (event.type === "message.deleted") {
+        applyDeleted(event.messageId, event.threadRootId, event.rootReplyCount);
       } else if (event.type === "typing") {
         setTyping((t) => ({
           ...t,
@@ -108,7 +137,7 @@ export function ChatView({
         }));
       }
     });
-  }, [channelId, subscribe, applyMessage, applyReactions]);
+  }, [channelId, subscribe, applyMessage, applyReactions, applyUpdated, applyDeleted]);
 
   // Fill gaps after every (re)connect.
   useEffect(() => {
@@ -171,6 +200,20 @@ export function ChatView({
     const res = await sendMessage(channelId, body, thread.root.id, fileIds);
     if (res.error) return res.error;
     if (res.message) applyMessage(res.message, res.rootReplyCount);
+  }
+
+  async function handleEdit(messageId: string, body: string) {
+    const res = await editMessage(channelId, messageId, body);
+    if (res.error) return res.error;
+    if (res.message) applyUpdated(res.message);
+  }
+
+  async function handleDelete(message: MessageDTO) {
+    const replies = message.replyCount;
+    const warning = replies > 0 ? ` Its ${replies} ${replies === 1 ? "reply stays" : "replies stay"} in the thread.` : "";
+    if (!window.confirm(`Delete this message? This can't be undone.${warning}`)) return;
+    const res = await deleteMessage(channelId, message.id);
+    if (res.error) window.alert(res.error);
   }
 
   async function handleReact(messageId: string, emoji: string) {
@@ -249,7 +292,16 @@ export function ChatView({
             <li className="p-6 text-center text-sm opacity-60">No messages yet. Say hello!</li>
           )}
           {messages.map((m) => (
-            <MessageItem key={m.id} message={m} currentUserId={currentUser.id} onReact={handleReact} onOpenThread={openThread} />
+            <MessageItem
+              key={m.id}
+              message={m}
+              currentUserId={currentUser.id}
+              canModerate={canModerate}
+              onReact={handleReact}
+              onOpenThread={openThread}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+            />
           ))}
         </ul>
 
@@ -274,6 +326,9 @@ export function ChatView({
           currentUserId={currentUser.id}
           onClose={() => setThread(null)}
           onReact={handleReact}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          canModerate={canModerate}
           onSend={handleThreadSend}
           mentionCandidates={mentionCandidates}
           onTyping={() => send({ type: "typing", topic: channelTopic(channelId), threadRootId: thread.root.id })}

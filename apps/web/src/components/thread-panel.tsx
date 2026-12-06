@@ -14,6 +14,9 @@ export function ThreadPanel({
   currentUserId,
   onClose,
   onReact,
+  onEdit,
+  onDelete,
+  canModerate,
   onSend,
   onTyping,
   mentionCandidates,
@@ -25,6 +28,9 @@ export function ThreadPanel({
   currentUserId: string;
   onClose: () => void;
   onReact: (messageId: string, emoji: string) => void;
+  onEdit: (messageId: string, body: string) => Promise<string | undefined>;
+  onDelete: (message: MessageDTO) => void;
+  canModerate: boolean;
   onSend: (body: string, fileIds: string[]) => Promise<string | undefined>;
   onTyping: () => void;
   mentionCandidates: { id: string; name: string }[];
@@ -43,7 +49,7 @@ export function ThreadPanel({
       <ul className="flex-1 space-y-1 overflow-y-auto p-2">
         {loading && messages.length === 0 && <li className="p-3 text-sm opacity-60">Loading…</li>}
         {messages.map((m) => (
-          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} />
+          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={onEdit} onDelete={onDelete} canModerate={canModerate} />
         ))}
         <div ref={endRef} />
       </ul>

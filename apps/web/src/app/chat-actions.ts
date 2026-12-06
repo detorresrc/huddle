@@ -6,6 +6,7 @@ import { canAccessChannel, messages, reactions } from "@huddle/db";
 import { channelTopic, REACTION_EMOJIS, type ReactionSummary } from "@huddle/shared/events";
 import { db } from "@/lib/db";
 import { getReactions, listChannelMessages, listThread } from "@/lib/messages";
+import { deleteMessageById, editMessageBody } from "@/lib/message-edits";
 import { notifyReaction } from "@/lib/notify";
 import { postMessage, type PostResult } from "@/lib/post-message";
 import { publish } from "@/lib/realtime";
@@ -60,6 +61,20 @@ export async function toggleReaction(
   const summary = await getReactions(messageId);
   await publish(channelTopic(channelId), { type: "reaction.updated", messageId, reactions: summary });
   return { reactions: summary };
+}
+
+export async function editMessage(channelId: string, messageId: string, body: string) {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  if (!uuid.safeParse(messageId).success) return { error: "This message no longer exists" };
+  return editMessageBody(user.id, channelId, messageId, String(body));
+}
+
+export async function deleteMessage(channelId: string, messageId: string) {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  if (!uuid.safeParse(messageId).success) return { error: "This message no longer exists" };
+  return deleteMessageById(user.id, channelId, messageId);
 }
 
 export async function loadOlderMessages(channelId: string, beforeId: string) {

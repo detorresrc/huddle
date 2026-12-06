@@ -35,7 +35,6 @@ export async function postMessage(
           eq(messages.id, threadRootId),
           eq(messages.channelId, channelId),
           isNull(messages.threadRootId),
-          isNull(messages.deletedAt),
         ),
       )
       .limit(1);
