@@ -90,20 +90,24 @@ const columns = {
 
 const reply = alias(messages, "reply");
 
-/** Live messages, plus deleted thread roots that still have live replies (shown as placeholders). */
-const visible = or(
-  isNull(messages.deletedAt),
-  exists(
-    db
-      .select({ one: sql`1` })
-      .from(reply)
-      .where(and(eq(reply.threadRootId, messages.id), isNull(reply.deletedAt))),
-  ),
-);
+/**
+ * Live messages, plus deleted thread roots that still have live replies (shown as placeholders).
+ * Built per query, not at import time: `next build` imports this file without a database.
+ */
+const visible = () =>
+  or(
+    isNull(messages.deletedAt),
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(reply)
+        .where(and(eq(reply.threadRootId, messages.id), isNull(reply.deletedAt))),
+    ),
+  )!;
 
 /** Top-level messages, oldest first. `beforeId` pages backwards. */
 export async function listChannelMessages(channelId: string, beforeId?: string) {
-  const conditions = [eq(messages.channelId, channelId), isNull(messages.threadRootId), visible!];
+  const conditions = [eq(messages.channelId, channelId), isNull(messages.threadRootId), visible()];
   if (beforeId) {
     conditions.push(
       lt(messages.createdAt, sql`(select created_at from messages where id = ${beforeId} and channel_id = ${channelId})`),
@@ -132,7 +136,7 @@ export async function listThread(channelId: string, rootId: string) {
       and(
         eq(messages.channelId, channelId),
         // The root may be a placeholder; replies must be live.
-        or(and(eq(messages.id, rootId), visible), and(eq(messages.threadRootId, rootId), isNull(messages.deletedAt))),
+        or(and(eq(messages.id, rootId), visible()), and(eq(messages.threadRootId, rootId), isNull(messages.deletedAt))),
       ),
     )
     .orderBy(asc(messages.createdAt))
