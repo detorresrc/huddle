@@ -24,5 +24,14 @@ BETTER_AUTH_SECRET=$(rand 32)
 REALTIME_INTERNAL_SECRET=$(rand 32)
 LIVEKIT_API_KEY=API$(rand 6)
 LIVEKIT_API_SECRET=$(rand 32)
+
+# Email over SMTP for password reset, invites and meeting emails. Fill these in to turn email on.
+# Port 587 uses STARTTLS (SMTP_SECURE=false); port 465 uses TLS from the start (SMTP_SECURE=true).
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+MAIL_FROM=Huddle <no-reply@$domain>
 ENV
 echo "Wrote $out"

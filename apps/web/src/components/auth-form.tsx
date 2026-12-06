@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
-export function AuthForm({ mode, next = "/teams" }: { mode: "login" | "signup"; next?: string }) {
+export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "signup"; next?: string; notice?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -37,6 +37,7 @@ export function AuthForm({ mode, next = "/teams" }: { mode: "login" | "signup"; 
   return (
     <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-xl border border-black/10 p-6 dark:border-white/15">
       <h1 className="text-xl font-semibold">{mode === "signup" ? "Create your account" : "Sign in"}</h1>
+      {notice && <p role="status" className="rounded-lg bg-green-500/10 p-2 text-sm text-green-800 dark:text-green-300">{notice}</p>}
       {mode === "signup" && (
         <input name="name" required placeholder="Full name" autoComplete="name" className="input" />
       )}
@@ -50,6 +51,11 @@ export function AuthForm({ mode, next = "/teams" }: { mode: "login" | "signup"; 
         autoComplete={mode === "signup" ? "new-password" : "current-password"}
         className="input"
       />
+      {mode === "login" && (
+        <p className="-mt-2 text-right text-sm">
+          <Link className="underline opacity-70 hover:opacity-100" href="/forgot-password">Forgot password?</Link>
+        </p>
+      )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <button disabled={pending} className="btn-primary w-full">
         {pending ? "Please wait..." : mode === "signup" ? "Sign up" : "Sign in"}

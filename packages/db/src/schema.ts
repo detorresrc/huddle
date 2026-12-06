@@ -103,6 +103,27 @@ export const teamMembers = pgTable(
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
 );
 
+/** An emailed, single-use invitation to join a team. Only a hash of the token is stored. */
+export const teamInvitations = pgTable(
+  "team_invitations",
+  {
+    id: id(),
+    teamId: uuid("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedBy: text("accepted_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("team_invitations_team_idx").on(t.teamId)],
+);
+
 export const channelType = pgEnum("channel_type", ["public", "private", "dm"]);
 
 /** A channel also holds DMs (type = "dm"). DMs live inside a team. */

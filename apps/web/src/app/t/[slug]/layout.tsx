@@ -7,6 +7,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { PushToggle } from "@/components/push-toggle";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { UnreadProvider } from "@/components/unread-provider";
+import { EmailInviteForm } from "@/components/email-invite-form";
 import { DmStarter } from "@/components/dm-starter";
 import { SidebarSync } from "@/components/sidebar-sync";
 import { listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
@@ -62,6 +63,9 @@ export default async function TeamLayout({
             <p className="font-medium">Invite link</p>
             <code className="block break-all rounded bg-black/5 p-2 dark:bg-white/10">/join/{team.inviteCode}</code>
           </div>
+        )}
+        {canInvite && (
+          <EmailInviteForm slug={slug} />
         )}
 
         <PushToggle />

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { meetingAttendees, meetings, teamMembers } from "@huddle/db";
 import { getMeetingDetail } from "@/lib/calendar";
 import { db } from "@/lib/db";
+import { emailMeetingChange } from "@/lib/meeting-mail";
 import { addActivity } from "@/lib/notify";
 import { sendPush } from "@/lib/push";
 import { getMembership, requireUser } from "@/lib/session";
@@ -73,6 +74,7 @@ async function tell(
     url: `/t/${team.slug}/calendar/${m.id}`,
     tag: `meeting-${m.id}`,
   });
+  await emailMeetingChange(m.id, recipients, type, organizerName, team.slug);
 }
 
 export async function createScheduledMeeting(slug: string, _prev: FormState, formData: FormData): Promise<FormState> {
