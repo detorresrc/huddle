@@ -1,5 +1,8 @@
 import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
+import { appUrl } from "./app-url";
+
+export { appUrl };
 
 /**
  * Outgoing email over SMTP. Configure with:
@@ -32,11 +35,6 @@ function getTransporter() {
 export const emailConfigured = () => !!process.env.SMTP_HOST;
 
 const from = () => process.env.MAIL_FROM ?? `Huddle <no-reply@${appHost()}>`;
-
-/** The public origin of the app, used to build links in emails. */
-export function appUrl() {
-  return (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/$/, "");
-}
 
 function appHost() {
   try {
