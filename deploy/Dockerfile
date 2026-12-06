@@ -16,10 +16,12 @@ COPY packages/shared/package.json packages/shared/
 FROM manifests AS build
 RUN npm ci
 COPY . .
-# The secret is only a placeholder so Next can load the auth module while building.
-# It is not part of the runtime image; the real value comes from the environment.
-ENV NEXT_TELEMETRY_DISABLED=1 BETTER_AUTH_SECRET=build-time-placeholder
-RUN npm run build -w @huddle/web
+# Next loads the auth module while building, so it needs a secret and a URL. These are throwaway
+# build-time values (a fresh random secret each build); the real ones come from deploy/.env at runtime.
+# No database is needed or available during the build.
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN BETTER_AUTH_SECRET="$(head -c 32 /dev/urandom | base64)" BETTER_AUTH_URL=http://localhost:3000 \
+    npm run build -w @huddle/web
 
 FROM node:22-slim AS web
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
