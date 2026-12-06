@@ -258,18 +258,18 @@ export function ChatView({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/15">
-          <h1 className="flex items-center gap-1.5 font-semibold">{channelLabel}</h1>
-          <div className="flex items-center gap-3">
+        <header className="flex items-center justify-between gap-2 border-b border-black/10 px-3 py-2 sm:px-4 sm:py-3 dark:border-white/15">
+          <h1 className="flex min-w-0 items-center gap-1.5 truncate font-semibold">{channelLabel}</h1>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {headerExtra}
             {status !== "open" && (
-              <span className="text-xs text-amber-600" role="status">
+              <span className="whitespace-nowrap text-xs text-amber-600" role="status">
                 {status === "connecting" ? "Connecting…" : "Offline, reconnecting…"}
               </span>
             )}
             {!readOnly && <form action={startMeeting.bind(null, channelId)}>
-              <button className="flex items-center gap-1.5 rounded-lg border border-black/15 px-3 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10">
-                <VideoIcon /> Start meeting
+              <button aria-label="Start meeting" title="Start meeting" className="flex items-center gap-1.5 rounded-lg border border-black/15 px-2 py-1 text-sm hover:bg-black/5 sm:px-3 dark:border-white/20 dark:hover:bg-white/10">
+                <VideoIcon /> <span className="hidden sm:inline">Start meeting</span>
               </button>
             </form>}
           </div>
@@ -278,7 +278,7 @@ export function ChatView({
         <ul
           ref={listRef}
           aria-label="Messages"
-          className="flex-1 space-y-1 overflow-y-auto p-2"
+          className="flex-1 space-y-1 overflow-y-auto overflow-x-hidden p-1 sm:p-2"
           onScroll={(e) => {
             const el = e.currentTarget;
             stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;

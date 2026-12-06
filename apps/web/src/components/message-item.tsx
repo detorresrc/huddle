@@ -82,7 +82,7 @@ export function MessageItem({
 
   if (message.deleted) {
     return (
-      <li className="group relative rounded-lg px-3 py-2" data-message-id={message.id}>
+      <li className="group relative rounded-lg px-2 py-2 sm:px-3" data-message-id={message.id}>
         <p className="text-sm italic opacity-60">This message was deleted.</p>
         {onOpenThread && message.replyCount > 0 && (
           <button onClick={() => onOpenThread(message)} className="mt-1 text-xs text-blue-600 hover:underline">
@@ -95,7 +95,7 @@ export function MessageItem({
   const chips = Object.entries(message.reactions).filter(([, users]) => users.length > 0);
 
   return (
-    <li className="group relative flex gap-3 rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" data-message-id={message.id}>
+    <li tabIndex={0} className="group relative flex gap-2 rounded-lg px-2 py-2 outline-none hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-blue-500 sm:gap-3 sm:px-3 dark:hover:bg-white/5" data-message-id={message.id}>
       <div className="pt-0.5">
         <Avatar name={message.authorName} image={message.authorImage} size={32} />
       </div>
@@ -134,7 +134,7 @@ export function MessageItem({
               {saving ? "Saving…" : "Save"}
             </button>
             <button onClick={() => setEditing(false)} className="underline opacity-70">Cancel</button>
-            <span className="opacity-50">Enter to save, Esc to cancel</span>
+            <span className="hidden opacity-50 sm:inline">Enter to save, Esc to cancel</span>
             {editError && <span role="alert" className="text-red-600">{editError}</span>}
           </div>
         </div>
@@ -145,10 +145,10 @@ export function MessageItem({
         <ul aria-label="Files" className="mt-1 flex flex-wrap gap-2">
           {message.files.map((f) =>
             (INLINE_IMAGE_TYPES as readonly string[]).includes(f.mimeType) ? (
-              <li key={f.id}>
-                <a href={`/api/files/${f.id}`} target="_blank" rel="noopener noreferrer">
+              <li key={f.id} className="min-w-0 max-w-full sm:max-w-xs">
+                <a href={`/api/files/${f.id}`} target="_blank" rel="noopener noreferrer" className="block">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/files/${f.id}`} alt={f.name} loading="lazy" className="max-h-60 max-w-xs rounded-lg border border-black/10 dark:border-white/20" />
+                  <img src={`/api/files/${f.id}`} alt={f.name} loading="lazy" className="max-h-60 max-w-full rounded-lg border border-black/10 dark:border-white/20" />
                 </a>
               </li>
             ) : (

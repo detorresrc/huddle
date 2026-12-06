@@ -57,7 +57,7 @@ export function SidebarNav({
   };
 
   return (
-    <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Channels">
+    <nav className="flex-1 space-y-1 overflow-y-auto max-md:flex-none max-md:overflow-visible" aria-label="Channels">
       <Link
         href={`/t/${slug}/activity`}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.endsWith("/activity") ? "bg-black/10 dark:bg-white/15" : ""}`}

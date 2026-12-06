@@ -98,7 +98,7 @@ export function MeetingForm({
         <input name="title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} className="input" />
       </label>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block space-y-1 text-sm">
           <span className="font-medium">Starts</span>
           <input type="datetime-local" required value={start} onChange={(e) => onStartChange(e.target.value)} className="input" />
@@ -112,7 +112,7 @@ export function MeetingForm({
       <input type="hidden" name="startsAt" value={toIso(start)} />
       <input type="hidden" name="endsAt" value={toIso(end)} />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block space-y-1 text-sm">
           <span className="font-medium">Repeat</span>
           <select name="recurrence" value={recurrence} onChange={(e) => setRecurrence(e.target.value)} className="input">
