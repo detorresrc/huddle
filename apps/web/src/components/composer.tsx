@@ -112,7 +112,7 @@ export function Composer({
       }}
     >
       {showSuggestions && (
-        <ul role="listbox" aria-label="Mention suggestions" className="absolute bottom-full left-3 z-10 mb-1 w-64 overflow-hidden rounded-lg border border-black/10 bg-background shadow-lg dark:border-white/20">
+        <ul role="listbox" aria-label="Mention suggestions" className="absolute bottom-full left-3 z-10 mb-1 w-64 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-lg border border-black/10 bg-background shadow-lg dark:border-white/20">
           {suggestions.map((p, i) => (
             <li
               key={p.id}
@@ -203,7 +203,7 @@ export function Composer({
       <div className="mt-1 flex items-center justify-between text-xs">
         <span className="flex items-center gap-3">
           <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><PaperclipIcon size={18} /></button>
-          <span className="opacity-50">Enter to send, Shift+Enter for a new line, @ to mention</span>
+          <span className="hidden opacity-50 sm:inline">Enter to send, Shift+Enter for a new line, @ to mention</span>
         </span>
         {error && <span role="alert" className="text-red-600">{error}</span>}
       </div>

@@ -49,7 +49,7 @@ export function ChannelMembers({
         <UsersIcon /> {members.length}
       </button>
       {open && (
-        <div role="dialog" aria-label="Channel members" className="absolute right-0 top-9 z-20 w-72 space-y-3 rounded-lg border border-black/10 bg-background p-3 shadow-lg dark:border-white/20">
+        <div role="dialog" aria-label="Channel members" className="absolute right-0 top-9 z-20 w-72 max-w-[calc(100vw-1.5rem)] space-y-3 rounded-lg border border-black/10 bg-background p-3 shadow-lg dark:border-white/20">
           <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
             {members.map((m) => (
               <li key={m.id} className="flex items-center justify-between gap-2" data-member={m.name}>

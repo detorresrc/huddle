@@ -43,7 +43,7 @@ export function ThreadPanel({
   }, [messages.length]);
 
   return (
-    <aside aria-label="Thread" className="flex w-96 shrink-0 flex-col border-l border-black/10 dark:border-white/15">
+    <aside aria-label="Thread" className="fixed inset-0 z-40 flex flex-col bg-background md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-black/10 md:dark:border-white/15">
       <header className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/15">
         <h2 className="font-semibold">Thread</h2>
         <button onClick={onClose} aria-label="Close thread" className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><CloseIcon size={18} /></button>

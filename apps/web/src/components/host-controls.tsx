@@ -45,7 +45,7 @@ export function HostControls({ meetingId }: { meetingId: string }) {
         <UsersIcon /> Host controls ({participants.length})
       </button>
       {open && (
-        <div role="dialog" aria-label="Host controls" className="mt-2 w-80 space-y-3 rounded-lg bg-neutral-900/95 p-3 shadow-xl ring-1 ring-white/10">
+        <div role="dialog" aria-label="Host controls" className="mt-2 w-80 max-w-[calc(100vw-1.5rem)] space-y-3 rounded-lg bg-neutral-900/95 p-3 shadow-xl ring-1 ring-white/10">
           <ul className="max-h-64 space-y-1 overflow-y-auto">
             {others.length === 0 && <li className="opacity-60">No one else is here yet.</li>}
             {others.map((p) => {

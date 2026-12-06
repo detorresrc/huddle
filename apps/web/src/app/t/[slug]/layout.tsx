@@ -5,6 +5,7 @@ import { ActionForm } from "@/components/action-form";
 import { RealtimeProvider } from "@/components/realtime-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 import { PushToggle } from "@/components/push-toggle";
+import { MobileShell } from "@/components/mobile-shell";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { UnreadProvider } from "@/components/unread-provider";
 import { Avatar } from "@/components/avatar";
@@ -45,9 +46,10 @@ export default async function TeamLayout({
     <RealtimeProvider>
       <SidebarSync userId={user.id} />
       <UnreadProvider userId={user.id} initialCounts={counts} initialActivity={activity}>
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-black/10 p-4 dark:border-white/15">
-        <div>
+    <MobileShell
+      teamName={team.name}
+      sidebar={<>
+        <div className="pr-8 md:pr-0">
           <Link href="/teams" className="text-xs opacity-60 hover:underline">All teams</Link>
           <h2 className="truncate text-lg font-semibold">{team.name}</h2>
         </div>
@@ -86,9 +88,10 @@ export default async function TeamLayout({
             <button className="text-xs underline opacity-60 hover:opacity-100">Leave team</button>
           </form>
         )}
-      </aside>
-      <section className="flex min-w-0 flex-1 flex-col">{children}</section>
-    </div>
+      </>}
+    >
+      {children}
+    </MobileShell>
       </UnreadProvider>
     </RealtimeProvider>
   );
