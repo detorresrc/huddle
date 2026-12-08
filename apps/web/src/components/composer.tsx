@@ -203,7 +203,7 @@ export function Composer({
       <div className="mt-1 flex items-center justify-between text-xs">
         <span className="flex items-center gap-3">
           <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><PaperclipIcon size={18} /></button>
-          <span className="hidden opacity-50 sm:inline">Enter to send, Shift+Enter for a new line, @ to mention</span>
+          <span className="hidden opacity-50 sm:inline">Enter to send, Shift+Enter for a new line, @ to mention, **bold**, _italic_, `code`</span>
         </span>
         {error && <span role="alert" className="text-red-600">{error}</span>}
       </div>

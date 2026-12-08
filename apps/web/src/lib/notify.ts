@@ -6,10 +6,14 @@ import { db } from "./db";
 import { sendPush } from "./push";
 import { publish } from "./realtime";
 import { getUnreadActivityCount } from "./unread";
+import { toPlainText } from "./format";
 
 const PREVIEW_LENGTH = 140;
 
-const preview = (body: string) => (body.length > PREVIEW_LENGTH ? `${body.slice(0, PREVIEW_LENGTH)}…` : body);
+const preview = (body: string) => {
+  const text = toPlainText(body).replace(/\s+/g, " ").trim();
+  return text.length > PREVIEW_LENGTH ? `${text.slice(0, PREVIEW_LENGTH)}…` : text;
+};
 
 /** Ids of team members whose name appears as `@Name` in the text. */
 export function findMentions(body: string, people: { id: string; name: string }[]) {
