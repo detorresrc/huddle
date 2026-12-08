@@ -25,6 +25,7 @@ export function ThreadPanel({
   savedIds,
   onToggleSave,
   onTogglePin,
+  draftKey,
 }: {
   channelId: string;
   messages: MessageDTO[];
@@ -45,6 +46,7 @@ export function ThreadPanel({
   savedIds: ReadonlySet<string>;
   onToggleSave: (message: MessageDTO) => void;
   onTogglePin?: (message: MessageDTO) => void;
+  draftKey?: string;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -75,7 +77,7 @@ export function ThreadPanel({
       <p className="h-5 px-4 text-xs opacity-60" aria-live="polite">
         {typingNames.length > 0 && `${typingNames.join(", ")} ${typingNames.length > 1 ? "are" : "is"} typing…`}
       </p>
-      {!readOnly && <Composer channelId={channelId} placeholder="Reply…" onSend={onSend} onTyping={onTyping} mentionCandidates={mentionCandidates} />}
+      {!readOnly && <Composer channelId={channelId} placeholder="Reply…" onSend={onSend} onTyping={onTyping} mentionCandidates={mentionCandidates} draftKey={draftKey} />}
     </aside>
   );
 }

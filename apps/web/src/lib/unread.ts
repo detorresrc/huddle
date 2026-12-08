@@ -32,3 +32,33 @@ export async function getUnreadActivityCount(userId: string): Promise<number> {
     .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
   return row?.n ?? 0;
 }
+
+/**
+ * Where the person's unread messages start in a channel: the oldest top-level message from
+ * someone else since they last read it (for a public channel never opened: since they joined),
+ * how many there are, and whether the channel is muted for them.
+ */
+export async function channelReadState(channelId: string, userId: string) {
+  const rows = await db.execute<{ first_id: string | null; n: number; muted: boolean }>(sql`
+    with mark as (
+      select coalesce(
+        (select last_read_at from channel_members where channel_id = ${channelId} and user_id = ${userId}),
+        (select tm.joined_at from team_members tm join channels c on c.team_id = tm.team_id
+          where c.id = ${channelId} and tm.user_id = ${userId})
+      ) as at
+    ), unread as (
+      select m.id, m.created_at from messages m, mark
+      where m.channel_id = ${channelId} and m.thread_root_id is null and m.deleted_at is null
+        and m.author_id <> ${userId} and m.created_at > mark.at
+    )
+    select
+      (select id from unread order by created_at asc limit 1) as first_id,
+      (select count(*)::int from unread) as n,
+      coalesce((select muted from channel_members where channel_id = ${channelId} and user_id = ${userId}), false) as muted
+  `);
+  const r = [...rows][0];
+  return {
+    unread: r?.first_id ? { firstId: r.first_id, count: r.n } : null,
+    muted: !!r?.muted,
+  };
+}

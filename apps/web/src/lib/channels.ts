@@ -6,15 +6,18 @@ import { db } from "./db";
 
 /** Channels the user can see: public ones, plus private ones they belong to. Archived ones last. */
 async function visibleChannels(teamId: string, userId: string) {
-  const mine = new Set(
-    (await db.select({ id: channelMembers.channelId }).from(channelMembers).where(eq(channelMembers.userId, userId))).map((r) => r.id),
-  );
+  const memberships = await db
+    .select({ id: channelMembers.channelId, muted: channelMembers.muted })
+    .from(channelMembers)
+    .where(eq(channelMembers.userId, userId));
+  const mine = new Set(memberships.map((r) => r.id));
+  const muted = new Set(memberships.filter((r) => r.muted).map((r) => r.id));
   const rows = await db
     .select({ id: channels.id, name: channels.name, type: channels.type, archivedAt: channels.archivedAt })
     .from(channels)
     .where(and(eq(channels.teamId, teamId), ne(channels.type, "dm")))
     .orderBy(asc(channels.name));
-  return rows.filter((c) => c.type === "public" || mine.has(c.id));
+  return rows.filter((c) => c.type === "public" || mine.has(c.id)).map((c) => ({ ...c, muted: muted.has(c.id) }));
 }
 
 /** Open (not archived) channels for the sidebar. */
@@ -31,16 +34,16 @@ export async function listDms(teamId: string, userId: string) {
   const me = alias(channelMembers, "me");
   const other = alias(channelMembers, "other");
   const rows = await db
-    .select({ id: channels.id, channelName: channels.name, partnerId: user.id, partnerName: user.name })
+    .select({ id: channels.id, channelName: channels.name, partnerId: user.id, partnerName: user.name, muted: me.muted })
     .from(channels)
     .innerJoin(me, and(eq(me.channelId, channels.id), eq(me.userId, userId)))
     .innerJoin(other, and(eq(other.channelId, channels.id), ne(other.userId, userId)))
     .innerJoin(user, eq(user.id, other.userId))
     .where(and(eq(channels.teamId, teamId), eq(channels.type, "dm")))
     .orderBy(asc(user.name));
-  const byChannel = new Map<string, { names: string[]; ids: string[]; isGroup: boolean }>();
+  const byChannel = new Map<string, { names: string[]; ids: string[]; isGroup: boolean; muted: boolean }>();
   for (const r of rows) {
-    const entry = byChannel.get(r.id) ?? { names: [], ids: [], isGroup: r.channelName.startsWith("gdm_") };
+    const entry = byChannel.get(r.id) ?? { names: [], ids: [], isGroup: r.channelName.startsWith("gdm_"), muted: r.muted };
     entry.names.push(r.partnerName);
     entry.ids.push(r.partnerId);
     byChannel.set(r.id, entry);
@@ -51,6 +54,7 @@ export async function listDms(teamId: string, userId: string) {
       id,
       partnerName: e.names.join(", "),
       isGroup: e.isGroup,
+      muted: e.muted,
       /** The other person in a one-to-one DM. */
       partnerId: e.isGroup ? null : e.ids[0],
     }))

@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BellIcon, BookmarkIcon, CalendarIcon, ChannelIcon, UsersIcon } from "./icons";
-import { StatusDot } from "./presence-provider";
+import { BellIcon, BellOffIcon, BookmarkIcon, CalendarIcon, ChannelIcon, UsersIcon } from "./icons";
+import { StatusBadge, StatusDot } from "./presence-provider";
 import { useUnread } from "./unread-provider";
 
 /** `userId` is set for one-to-one DMs, to show that person's status. */
-type Item = { id: string; label: string; type?: string; userId?: string };
+type Item = { id: string; label: string; type?: string; userId?: string; muted?: boolean };
 
 function Badge({ count, mention }: { count: number; mention?: boolean }) {
   if (!count) return null;
@@ -39,13 +39,16 @@ export function SidebarNav({
   const row = (item: Item) => {
     const href = `/t/${slug}/c/${item.id}`;
     const active = pathname === href;
-    const unread = counts[item.id] ?? 0;
+    // Muted: no unread count or bold name; a mention still shows.
+    const mention = !!mentions[item.id];
+    const unread = item.muted && !mention ? 0 : (counts[item.id] ?? 0);
     return (
       <Link
         key={item.id}
         href={href}
         aria-current={active ? "page" : undefined}
-        className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${active ? "bg-black/10 dark:bg-white/15" : ""} ${unread ? "font-semibold" : ""}`}
+        data-muted={item.muted || undefined}
+        className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${active ? "bg-black/10 dark:bg-white/15" : ""} ${unread ? "font-semibold" : ""} ${item.muted && !active ? "opacity-60" : ""}`}
       >
         {item.userId ? (
           <span className="flex w-3.5 shrink-0 justify-center"><StatusDot userId={item.userId} /></span>
@@ -55,7 +58,9 @@ export function SidebarNav({
           item.type && <ChannelIcon type={item.type} size={14} className="inline-block shrink-0 opacity-70" />
         )}
         <span className="truncate">{item.label}</span>
-        <Badge count={unread} mention={mentions[item.id]} />
+        {item.userId && <StatusBadge userId={item.userId} />}
+        {item.muted && <BellOffIcon size={12} aria-label="Muted" role="img" aria-hidden={false} className="inline-block shrink-0 opacity-60" />}
+        <Badge count={unread} mention={mention} />
       </Link>
     );
   };

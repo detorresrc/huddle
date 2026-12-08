@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import { addChannelMember, leaveChannel, removeChannelMember } from "@/app/channel-actions";
 import { UsersIcon } from "./icons";
-import { StatusDot } from "./presence-provider";
+import { StatusBadge, StatusDot } from "./presence-provider";
 
 export function ChannelMembers({
   slug,
@@ -54,7 +54,7 @@ export function ChannelMembers({
           <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
             {members.map((m) => (
               <li key={m.id} className="flex items-center justify-between gap-2" data-member={m.name}>
-                <span className="flex min-w-0 items-center gap-2"><StatusDot userId={m.id} /><span className="truncate">{m.name}{m.id === currentUserId ? " (you)" : ""}</span></span>
+                <span className="flex min-w-0 items-center gap-2"><StatusDot userId={m.id} /><span className="truncate">{m.name}{m.id === currentUserId ? " (you)" : ""}</span><StatusBadge userId={m.id} /></span>
                 {canRemove && m.id !== currentUserId && (
                   <button disabled={removing} onClick={() => remove(m)} className="text-xs text-red-600 underline disabled:opacity-50">
                     Remove

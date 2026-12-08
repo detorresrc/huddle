@@ -1,8 +1,9 @@
 import "server-only";
 import { eq, inArray } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
-import { appSettings, pushSubscriptions } from "@huddle/db";
+import { appSettings, pushSubscriptions, userPreferences } from "@huddle/db";
 import { db } from "./db";
+import { shouldHoldPush } from "./quiet";
 
 export interface PushPayload {
   title: string;
@@ -48,9 +49,24 @@ function subject() {
 }
 
 /** Sends a push to every device of the given users. Failures never throw. */
-export async function sendPush(userIds: string[], payload: PushPayload) {
-  if (userIds.length === 0) return;
+export async function sendPush(recipients: string[], payload: PushPayload) {
+  if (recipients.length === 0) return;
   try {
+    // Do not disturb and quiet hours: nothing is pushed. The activity feed still has it all.
+    const now = new Date();
+    const quiet = await db
+      .select({
+        userId: userPreferences.userId,
+        dndUntil: userPreferences.dndUntil,
+        quietStart: userPreferences.quietStart,
+        quietEnd: userPreferences.quietEnd,
+        timeZone: userPreferences.timeZone,
+      })
+      .from(userPreferences)
+      .where(inArray(userPreferences.userId, recipients));
+    const held = new Set(quiet.filter((p) => shouldHoldPush(p, now)).map((p) => p.userId));
+    const userIds = recipients.filter((id) => !held.has(id));
+    if (userIds.length === 0) return;
     const keys = await getVapidKeys();
     const subs = await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, userIds));
     const body = JSON.stringify(payload);

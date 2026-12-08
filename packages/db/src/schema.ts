@@ -235,6 +235,22 @@ export const messages = pgTable(
   ],
 );
 
+/** Earlier versions of edited messages. Each row is the text a message had before one edit. */
+export const messageEdits = pgTable(
+  "message_edits",
+  {
+    id: id(),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    /** The text before this edit. */
+    body: text("body").notNull(),
+    /** When it was replaced. */
+    editedAt: timestamp("edited_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("message_edits_message_idx").on(t.messageId, t.editedAt)],
+);
+
 /** Messages pinned to their channel. Anyone who can post in the channel can pin and unpin. */
 export const pinnedMessages = pgTable(
   "pinned_messages",
@@ -437,6 +453,16 @@ export const userPreferences = pgTable("user_preferences", {
   emailMentions: boolean("email_mentions").notNull().default(true),
   /** Last "you were mentioned" email, for the once-an-hour limit. */
   lastMentionEmailAt: timestamp("last_mention_email_at", { withTimezone: true }),
+  /** Status shown next to the person's name, e.g. "🌴 On holiday". Cleared at `statusExpiresAt`. */
+  statusEmoji: text("status_emoji"),
+  statusText: text("status_text"),
+  statusExpiresAt: timestamp("status_expires_at", { withTimezone: true }),
+  /** Do not disturb: no push notifications, and mention emails wait, until this time. */
+  dndUntil: timestamp("dnd_until", { withTimezone: true }),
+  /** Daily quiet hours (minutes after midnight in `timeZone`): no push notifications. Null when off. */
+  quietStart: integer("quiet_start"),
+  quietEnd: integer("quiet_end"),
+  timeZone: text("time_zone"),
 });
 
 export const pushSubscriptions = pgTable(

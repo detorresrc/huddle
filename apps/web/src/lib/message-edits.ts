@@ -1,6 +1,6 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { channels, files, messages, notifications, pinnedMessages, reactions, savedMessages, teamMembers } from "@huddle/db";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { channels, files, messageEdits, messages, notifications, pinnedMessages, reactions, savedMessages, teamMembers } from "@huddle/db";
 import { channelTopic, MAX_MESSAGE_LENGTH, type MessageDTO } from "@huddle/shared/events";
 import { db } from "./db";
 import { getMessageDTO } from "./messages";
@@ -52,7 +52,12 @@ export async function editMessageBody(userId: string, channelId: string, message
   }
   if (text === msg.body) return { message: (await getMessageDTO(messageId))! };
 
-  await db.update(messages).set({ body: text, editedAt: new Date() }).where(eq(messages.id, messageId));
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    // Keep the text being replaced, so people can see what changed.
+    await tx.insert(messageEdits).values({ messageId, body: msg.body, editedAt: now });
+    await tx.update(messages).set({ body: text, editedAt: now }).where(eq(messages.id, messageId));
+  });
   const message = (await getMessageDTO(messageId))!;
   await publish(channelTopic(channelId), { type: "message.updated", message });
   return { message };
@@ -73,6 +78,8 @@ export async function deleteMessageById(userId: string, channelId: string, messa
     await tx.update(messages).set({ deletedAt: new Date(), body: "" }).where(eq(messages.id, messageId));
     await tx.delete(reactions).where(eq(reactions.messageId, messageId));
     await tx.delete(pinnedMessages).where(eq(pinnedMessages.messageId, messageId));
+    // A deleted message keeps no trace of its text, including earlier versions.
+    await tx.delete(messageEdits).where(eq(messageEdits.messageId, messageId));
     await tx.delete(savedMessages).where(eq(savedMessages.messageId, messageId));
     await tx.delete(notifications).where(sql`${notifications.data}->>'messageId' = ${messageId}`);
     return tx.delete(files).where(eq(files.messageId, messageId)).returning({ storageKey: files.storageKey });
@@ -100,3 +107,24 @@ export async function deleteMessageById(userId: string, channelId: string, messa
   return { ok: true };
 }
 
+
+export type MessageVersion = { body: string; at: string; current: boolean };
+
+/**
+ * Every version of a message, newest first: the current text, then each earlier text with the
+ * time it was written. Messages edited before history was kept show only what was saved.
+ */
+export async function messageHistory(channelId: string, messageId: string): Promise<{ versions: MessageVersion[]; partial: boolean } | null> {
+  const msg = await loadMessage(channelId, messageId);
+  if (!msg) return null;
+  const edits = await db
+    .select({ body: messageEdits.body, editedAt: messageEdits.editedAt })
+    .from(messageEdits)
+    .where(eq(messageEdits.messageId, messageId))
+    .orderBy(asc(messageEdits.editedAt))
+    .limit(100);
+  // edits[i] was written when edits[i-1] was replaced (the first one when the message was posted).
+  const older = edits.map((e, i) => ({ body: e.body, at: (i === 0 ? msg.createdAt : edits[i - 1].editedAt).toISOString(), current: false }));
+  const current = { body: msg.body, at: (msg.editedAt ?? msg.createdAt).toISOString(), current: true };
+  return { versions: [current, ...older.reverse()], partial: !!msg.editedAt && edits.length === 0 };
+}

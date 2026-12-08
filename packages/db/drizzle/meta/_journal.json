@@ -71,6 +71,13 @@
       "when": 1796696918994,
       "tag": "0009_waiting_room",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796711305163,
+      "tag": "0010_edits_status_dnd",
+      "breakpoints": true
     }
   ]
 }

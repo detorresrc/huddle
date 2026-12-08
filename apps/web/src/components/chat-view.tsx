@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { channelTopic, userTopic, type ChannelEvent, type MessageDTO } from "@huddle/shared/events";
 import {
@@ -10,6 +12,7 @@ import {
   loadOlderMessages,
   loadThread,
   sendMessage,
+  setChannelMuted,
   togglePin,
   toggleReaction,
   toggleSaved,
@@ -17,7 +20,8 @@ import {
 import { startMeeting } from "@/app/meeting-actions";
 import { Composer } from "./composer";
 import { FormattedInline } from "./formatted-body";
-import { VideoIcon } from "./icons";
+import { draftKey } from "@/lib/drafts";
+import { BellIcon, BellOffIcon, CloseIcon, VideoIcon } from "./icons";
 import { MessageItem } from "./message-item";
 import { PinnedMessages } from "./pinned-messages";
 import { useRealtime } from "./realtime-provider";
@@ -49,6 +53,8 @@ export function ChatView({
   highlightId,
   initialThreadRootId,
   initialSavedIds = [],
+  unread = null,
+  initialMuted = false,
 }: {
   channelId: string;
   /** Heading content, e.g. a channel icon and name, or a person's name. */
@@ -73,7 +79,11 @@ export function ChatView({
   initialThreadRootId?: string | null;
   /** Messages in this channel the current user saved. */
   initialSavedIds?: string[];
+  /** The first message the person hasn't read yet, when the page was opened. */
+  unread?: { firstId: string; count: number } | null;
+  initialMuted?: boolean;
 }) {
+  const pathname = usePathname();
   const { subscribe, send, status, connectionId } = useRealtime();
   const [messages, setMessages] = useState(initialMessages);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -88,6 +98,12 @@ export function ChatView({
   const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(() => new Set(initialSavedIds));
   // Bumped on every pin change seen, so an open pinned list reloads.
   const [pinVersion, setPinVersion] = useState(0);
+  const [muted, setMuted] = useState(initialMuted);
+  // "New messages" stays where it was when the channel opened, until the person leaves it.
+  const [unreadMark] = useState(unread);
+  const [jumpDismissed, setJumpDismissed] = useState(false);
+  // True when the first unread message is above what's on screen, or not loaded at all.
+  const [unreadAbove, setUnreadAbove] = useState(() => !!unread && !initialMessages.some((m) => m.id === unread.firstId));
 
   const listRef = useRef<HTMLUListElement>(null);
   // When opening on a highlighted message, stay there instead of jumping to the newest.
@@ -258,6 +274,17 @@ export function ChatView({
     }
   }, [messages]);
 
+  // Opening a channel with unread messages starts at the first of them, not at the bottom.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const divider = list?.querySelector("[data-unread-divider]");
+    if (!list || !divider || highlightId) return;
+    divider.scrollIntoView({ block: "start" });
+    stickToBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    // Runs once: later messages must not move the view back here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useLayoutEffect(() => {
     if (!highlightId) return;
     const id = initialThreadRootId ?? highlightId;
@@ -317,6 +344,16 @@ export function ChatView({
     if (!window.confirm(`Delete this message? This can't be undone.${warning}`)) return;
     const res = await deleteMessage(channelId, message.id);
     if (res.error) window.alert(res.error);
+  }
+
+  async function handleToggleMute() {
+    const next = !muted;
+    setMuted(next);
+    try {
+      await setChannelMuted(channelId, next);
+    } catch {
+      setMuted(!next);
+    }
   }
 
   async function handleTogglePin(message: MessageDTO) {
@@ -392,6 +429,15 @@ export function ChatView({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <button
+              onClick={() => void handleToggleMute()}
+              aria-pressed={muted}
+              aria-label={muted ? "Unmute channel" : "Mute channel"}
+              title={muted ? "Muted: no unread count or notifications, except mentions. Click to unmute." : "Mute channel"}
+              className={`flex items-center rounded-lg border px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${muted ? "border-amber-500/60 text-amber-700 dark:text-amber-400" : "border-black/15 dark:border-white/20"}`}
+            >
+              {muted ? <BellOffIcon /> : <BellIcon />}
+            </button>
             <PinnedMessages channelId={channelId} version={pinVersion} onUnpin={readOnly ? undefined : handleUnpin} />
             {headerExtra}
             {status !== "open" && (
@@ -407,6 +453,28 @@ export function ChatView({
           </div>
         </header>
 
+        {unreadMark && unreadAbove && !jumpDismissed && (
+          <div role="status" className="flex items-center justify-center gap-3 border-b border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-sm">
+            <span>
+              {unreadMark.count} new {unreadMark.count === 1 ? "message" : "messages"}
+            </span>
+            {messages.some((m) => m.id === unreadMark.firstId) ? (
+              <button
+                onClick={() => listRef.current?.querySelector("[data-unread-divider]")?.scrollIntoView({ block: "start", behavior: "smooth" })}
+                className="font-medium text-blue-600 hover:underline"
+              >
+                Jump to first unread
+              </button>
+            ) : (
+              <Link href={`${pathname}?m=${unreadMark.firstId}`} className="font-medium text-blue-600 hover:underline">
+                Jump to first unread
+              </Link>
+            )}
+            <button onClick={() => setJumpDismissed(true)} aria-label="Dismiss" className="rounded p-0.5 opacity-60 hover:opacity-100">
+              <CloseIcon size={14} />
+            </button>
+          </div>
+        )}
         <ul
           ref={listRef}
           aria-label="Messages"
@@ -414,6 +482,11 @@ export function ChatView({
           onScroll={(e) => {
             const el = e.currentTarget;
             stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            if (unreadMark) {
+              const divider = el.querySelector("[data-unread-divider]");
+              const above = divider ? divider.getBoundingClientRect().bottom < el.getBoundingClientRect().top : true;
+              if (above !== unreadAbove) setUnreadAbove(above);
+            }
           }}
         >
           {hasMore && (
@@ -427,6 +500,7 @@ export function ChatView({
             <li className="p-6 text-center text-sm opacity-60">No messages yet. Say hello!</li>
           )}
           {messages.map((m) => (
+            <MessageWithDivider key={m.id} newMessages={m.id === unreadMark?.firstId}>
             <MessageItem
               key={m.id}
               message={m}
@@ -442,6 +516,7 @@ export function ChatView({
               onToggleSave={handleToggleSave}
               onTogglePin={readOnly ? undefined : handleTogglePin}
             />
+            </MessageWithDivider>
           ))}
           {hasNewer && (
             <li className="flex items-center justify-center gap-4 py-2 text-sm">
@@ -466,6 +541,7 @@ export function ChatView({
             placeholder={composerPlaceholder}
             onSend={handleSend}
             mentionCandidates={mentionCandidates}
+            draftKey={draftKey(currentUser.id, channelId)}
             onTyping={() => send({ type: "typing", topic: channelTopic(channelId) })}
           />
         )}
@@ -473,6 +549,8 @@ export function ChatView({
 
       {thread && (
         <ThreadPanel
+          key={thread.root.id}
+          draftKey={draftKey(currentUser.id, channelId, thread.root.id)}
           channelId={channelId}
           messages={thread.messages}
           loading={thread.loading}
@@ -494,5 +572,20 @@ export function ChatView({
         />
       )}
     </div>
+  );
+}
+
+/** A message, with the "New messages" line above it when it's the first unread one. */
+function MessageWithDivider({ newMessages, children }: { newMessages: boolean; children: React.ReactNode }) {
+  if (!newMessages) return children;
+  return (
+    <>
+      <li role="separator" aria-label="New messages" data-unread-divider className="flex scroll-mt-2 items-center gap-2 px-3 py-1 text-xs font-medium text-red-600">
+        <span className="h-px flex-1 bg-red-500/50" />
+        New messages
+        <span className="h-px flex-1 bg-red-500/50" />
+      </li>
+      {children}
+    </>
   );
 }

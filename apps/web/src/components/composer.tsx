@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type FileDTO } from "@huddle/shared/events";
+import { readDraft, writeDraft } from "@/lib/drafts";
 import { formatSize, uploadFile } from "@/lib/upload";
-import { CloseIcon, PaperclipIcon } from "./icons";
+import { EmojiPicker } from "./emoji-picker";
+import { CloseIcon, PaperclipIcon, SmileIcon } from "./icons";
 
 type Person = { id: string; name: string };
 
@@ -25,12 +27,15 @@ export function Composer({
   onSend,
   onTyping,
   mentionCandidates = [],
+  draftKey,
 }: {
   channelId: string;
   placeholder: string;
   onSend: (body: string, fileIds: string[]) => Promise<string | undefined>;
   onTyping?: () => void;
   mentionCandidates?: Person[];
+  /** Where to keep the unsent text (see lib/drafts). No drafts without it. */
+  draftKey?: string;
 }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string>();
@@ -41,6 +46,36 @@ export function Composer({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
+
+  // Drafts: load after the first render (the server can't see them), then save on every change.
+  const draftLoaded = useRef(false);
+  useEffect(() => {
+    if (!draftKey) return;
+    const id = setTimeout(() => {
+      const saved = readDraft(draftKey);
+      if (saved) setValue((v) => v || saved);
+      draftLoaded.current = true;
+    }, 0);
+    return () => clearTimeout(id);
+  }, [draftKey]);
+  useEffect(() => {
+    if (draftKey && draftLoaded.current) writeDraft(draftKey, value);
+  }, [draftKey, value]);
+
+  /** Puts text at the cursor, as if typed. */
+  function insertAtCursor(text: string) {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    const next = value.slice(0, start) + text + value.slice(end);
+    if (next.length > MAX_MESSAGE_LENGTH) return;
+    setValue(next);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + text.length, start + text.length);
+    });
+  }
 
   const uploading = pending.some((p) => !p.file && !p.error);
   const ready = pending.filter((p) => p.file);
@@ -203,6 +238,18 @@ export function Composer({
       <div className="mt-1 flex items-center justify-between text-xs">
         <span className="flex items-center gap-3">
           <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><PaperclipIcon size={18} /></button>
+          <button
+            type="button"
+            aria-label="Insert emoji"
+            aria-expanded={!!emojiAnchor}
+            onClick={(e) => setEmojiAnchor(emojiAnchor ? null : e.currentTarget)}
+            className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
+          >
+            <SmileIcon size={18} />
+          </button>
+          {emojiAnchor && (
+            <EmojiPicker anchor={emojiAnchor} label="Insert emoji" onPick={insertAtCursor} onClose={() => setEmojiAnchor(null)} />
+          )}
           <span className="hidden opacity-50 sm:inline">Enter to send, Shift+Enter for a new line, @ to mention, **bold**, _italic_, `code`</span>
         </span>
         {error && <span role="alert" className="text-red-600">{error}</span>}
