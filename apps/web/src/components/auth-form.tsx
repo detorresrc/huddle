@@ -6,7 +6,21 @@ import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { TwoFactorStep } from "./two-factor-step";
 
-export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "signup"; next?: string; notice?: string }) {
+export function AuthForm({
+  mode,
+  next = "/teams",
+  notice,
+  signupLink = true,
+  domainHint,
+}: {
+  mode: "login" | "signup";
+  next?: string;
+  notice?: string;
+  /** Show "Create an account" on the sign-in form (off when sign-ups need an invite). */
+  signupLink?: boolean;
+  /** Sign-up: the email domains that may register without an invite. */
+  domainHint?: string[];
+}) {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -22,7 +36,8 @@ export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "s
 
     const { data, error } =
       mode === "signup"
-        ? await authClient.signUp.email({ email, password, name: String(form.get("name")) })
+        ? // The page this came from (e.g. an invite link) lets the server check the invitation.
+          await authClient.signUp.email({ email, password, name: String(form.get("name")), callbackURL: next })
         : await authClient.signIn.email({ email, password });
 
     setPending(false);
@@ -55,6 +70,9 @@ export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "s
         <input name="name" required placeholder="Full name" autoComplete="name" className="input" />
       )}
       <input name="email" type="email" required placeholder="Email" autoComplete="email" className="input" />
+      {domainHint && domainHint.length > 0 && (
+        <p className="-mt-2 text-xs opacity-60">Use your {domainHint.map((d) => `@${d}`).join(" or ")} address.</p>
+      )}
       <input
         name="password"
         type="password"
@@ -77,7 +95,7 @@ export function AuthForm({ mode, next = "/teams", notice }: { mode: "login" | "s
         {mode === "signup" ? (
           <>Already have an account? <Link className="underline" href={`/login${nextQuery}`}>Sign in</Link></>
         ) : (
-          <>New here? <Link className="underline" href={`/signup${nextQuery}`}>Create an account</Link></>
+          signupLink && <>New here? <Link className="underline" href={`/signup${nextQuery}`}>Create an account</Link></>
         )}
       </p>
     </form>
