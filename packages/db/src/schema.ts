@@ -235,6 +235,37 @@ export const messages = pgTable(
   ],
 );
 
+/** Messages pinned to their channel. Anyone who can post in the channel can pin and unpin. */
+export const pinnedMessages = pgTable(
+  "pinned_messages",
+  {
+    messageId: uuid("message_id")
+      .primaryKey()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => channels.id, { onDelete: "cascade" }),
+    pinnedBy: text("pinned_by").references(() => user.id, { onDelete: "set null" }),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pinned_messages_channel_idx").on(t.channelId, t.pinnedAt)],
+);
+
+/** Messages a person saved for later. Private to that person. */
+export const savedMessages = pgTable(
+  "saved_messages",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.messageId] }), index("saved_messages_user_idx").on(t.userId, t.savedAt)],
+);
+
 export const reactions = pgTable(
   "reactions",
   {
@@ -357,10 +388,29 @@ export const notifications = pgTable(
     /** Free-form JSON payload: ids and preview text for the UI. */
     data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** Set once a mention has been included in a "you were mentioned" email (or was never due one). */
+    emailedAt: timestamp("emailed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index("notifications_user_created_idx").on(t.userId, t.createdAt)],
+  (t) => [
+    index("notifications_user_created_idx").on(t.userId, t.createdAt),
+    // Mentions still waiting for an email check.
+    index("notifications_mention_email_idx")
+      .on(t.createdAt)
+      .where(sql`type = 'mention' and emailed_at is null and read_at is null`),
+  ],
 );
+
+/** Per-person settings that aren't part of the Better Auth user record. */
+export const userPreferences = pgTable("user_preferences", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Email about mentions still unread after a while. */
+  emailMentions: boolean("email_mentions").notNull().default(true),
+  /** Last "you were mentioned" email, for the once-an-hour limit. */
+  lastMentionEmailAt: timestamp("last_mention_email_at", { withTimezone: true }),
+});
 
 export const pushSubscriptions = pgTable(
   "push_subscriptions",

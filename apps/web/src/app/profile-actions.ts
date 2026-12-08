@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { user } from "@huddle/db";
+import { user, userPreferences } from "@huddle/db";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
@@ -18,5 +18,17 @@ export async function updateName(_prev: ProfileState, formData: FormData): Promi
   await db.update(user).set({ name: parsed.data, updatedAt: new Date() }).where(eq(user.id, me.id));
   // Names appear in every team's sidebar and messages.
   revalidatePath("/", "layout");
+  return { saved: true };
+}
+
+/** Turns "you were mentioned" emails on or off for the current user. */
+export async function updateEmailPreferences(_prev: ProfileState, formData: FormData): Promise<ProfileState> {
+  const me = await requireUser();
+  const emailMentions = formData.get("emailMentions") === "on";
+  await db
+    .insert(userPreferences)
+    .values({ userId: me.id, emailMentions })
+    .onConflictDoUpdate({ target: userPreferences.userId, set: { emailMentions } });
+  revalidatePath("/profile");
   return { saved: true };
 }

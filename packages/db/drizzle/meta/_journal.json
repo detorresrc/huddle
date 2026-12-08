@@ -57,6 +57,13 @@
       "when": 1796690222917,
       "tag": "0007_message_search",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796693246288,
+      "tag": "0008_pins_saved_mention_email",
+      "breakpoints": true
     }
   ]
 }
