@@ -343,9 +343,36 @@ export const meetings = pgTable(
     skippedOccurrences: jsonb("skipped_occurrences").$type<string[]>().notNull().default([]),
     /** Set when a host ends an instant meeting for everyone; it can't be rejoined afterwards. */
     endedAt: timestamp("ended_at", { withTimezone: true }),
+    /** Scheduled meetings only: people other than hosts wait until a host lets them in. */
+    waitingRoom: boolean("waiting_room").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("meetings_team_starts_idx").on(t.teamId, t.startsAt)],
+);
+
+export const lobbyStatus = pgEnum("lobby_status", ["waiting", "admitted", "denied"]);
+
+/**
+ * Waiting-room state per meeting and person. An admission (or refusal) counts for 12 hours,
+ * so someone who drops out can rejoin, but the next day's occurrence asks again.
+ */
+export const meetingLobby = pgTable(
+  "meeting_lobby",
+  {
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: lobbyStatus("status").notNull().default("waiting"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Updated while the person's waiting screen is open; hosts only see people still waiting. */
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.userId] })],
 );
 
 export const meetingAttendees = pgTable(
