@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
-import { user as userTable } from "@huddle/db";
+import { user as userTable, userPreferences } from "@huddle/db";
 import { EmailForm } from "@/components/profile/email-form";
 import { NameForm } from "@/components/profile/name-form";
+import { NotificationForm } from "@/components/profile/notification-form";
 import { PasswordForm } from "@/components/profile/password-form";
 import { ProfilePicture } from "@/components/profile/profile-picture";
 import { TwoFactorSettings } from "@/components/profile/two-factor-settings";
@@ -31,6 +32,11 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     .from(userTable)
     .where(eq(userTable.id, me.id))
     .limit(1);
+  const [prefs] = await db
+    .select({ emailMentions: userPreferences.emailMentions })
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, me.id))
+    .limit(1);
 
   const notice = params.email ? EMAIL_NOTICES[params.email] : undefined;
   const linkError = params.error ? "That confirmation link has expired or was already used. Request a new one below." : undefined;
@@ -52,6 +58,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       </Section>
       <Section title="Email">
         <EmailForm email={me.email} emailEnabled={emailConfigured()} />
+      </Section>
+      <Section title="Email notifications">
+        <NotificationForm emailMentions={prefs?.emailMentions ?? true} emailEnabled={emailConfigured()} />
       </Section>
       <Section title="Password">
         <PasswordForm />

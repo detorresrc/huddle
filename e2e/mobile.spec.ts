@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { fixture, pageAs } from "./helpers";
+import type { Page } from "@playwright/test";
+import { expect, fixture, pageAs, test } from "./helpers";
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 

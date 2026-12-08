@@ -22,6 +22,9 @@ export function ThreadPanel({
   onTyping,
   mentionCandidates,
   highlightId,
+  savedIds,
+  onToggleSave,
+  onTogglePin,
 }: {
   channelId: string;
   messages: MessageDTO[];
@@ -39,6 +42,9 @@ export function ThreadPanel({
   mentionCandidates: { id: string; name: string }[];
   /** Reply to scroll to and highlight once, e.g. a search result. */
   highlightId?: string;
+  savedIds: ReadonlySet<string>;
+  onToggleSave: (message: MessageDTO) => void;
+  onTogglePin?: (message: MessageDTO) => void;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -62,7 +68,7 @@ export function ThreadPanel({
       <ul ref={listRef} className="flex-1 space-y-1 overflow-y-auto p-2">
         {loading && messages.length === 0 && <li className="p-3 text-sm opacity-60">Loading…</li>}
         {messages.map((m) => (
-          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={readOnly ? undefined : onEdit} onDelete={readOnly ? undefined : onDelete} canModerate={canModerate} readOnly={readOnly} highlighted={m.id === highlightId} />
+          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={readOnly ? undefined : onEdit} onDelete={readOnly ? undefined : onDelete} canModerate={canModerate} readOnly={readOnly} highlighted={m.id === highlightId} saved={savedIds.has(m.id)} onToggleSave={onToggleSave} onTogglePin={onTogglePin} />
         ))}
         <div ref={endRef} />
       </ul>

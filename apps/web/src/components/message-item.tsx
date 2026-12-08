@@ -5,7 +5,7 @@ import { INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type MessageDT
 import { formatSize } from "@/lib/upload";
 import { FormattedBody } from "./formatted-body";
 import { AvatarWithPresence } from "./presence-provider";
-import { FileIcon, PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
+import { BookmarkIcon, FileIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -21,6 +21,9 @@ export function MessageItem({
   canModerate = false,
   readOnly = false,
   highlighted = false,
+  saved = false,
+  onTogglePin,
+  onToggleSave,
 }: {
   message: MessageDTO;
   currentUserId: string;
@@ -35,6 +38,10 @@ export function MessageItem({
   readOnly?: boolean;
   /** Marks the message someone jumped to (from search). */
   highlighted?: boolean;
+  /** The current user saved this message. */
+  saved?: boolean;
+  onTogglePin?: (message: MessageDTO) => void;
+  onToggleSave?: (message: MessageDTO) => void;
 }) {
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -89,12 +96,22 @@ export function MessageItem({
         <AvatarWithPresence userId={message.authorId} name={message.authorName} image={message.authorImage} size={32} />
       </div>
       <div className="min-w-0 flex-1">
+      {message.pin && (
+        <p className="mb-0.5 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+          <PinIcon size={12} /> Pinned{message.pin.byName ? ` by ${message.pin.byName}` : ""}
+        </p>
+      )}
       <div className="flex items-baseline gap-2">
         <span className="font-medium">{message.authorName}</span>
         <time className="text-xs opacity-50" dateTime={message.createdAt} suppressHydrationWarning>{formatTime(message.createdAt)}</time>
         {message.editedAt && (
           <span className="text-xs opacity-50" title={`Edited ${new Date(message.editedAt).toLocaleString()}`} suppressHydrationWarning>
             (edited)
+          </span>
+        )}
+        {saved && (
+          <span className="self-center text-blue-600" title="Saved">
+            <BookmarkIcon size={12} filled aria-label="Saved" role="img" aria-hidden={false} />
           </span>
         )}
       </div>
@@ -183,10 +200,30 @@ export function MessageItem({
 
       </div>
 
-      {!readOnly && <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
-        <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>
-        {onOpenThread && (
+      {(!readOnly || onToggleSave) && <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
+        {!readOnly && <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>}
+        {onOpenThread && !readOnly && (
           <button aria-label="Reply in thread" onClick={() => onOpenThread(message)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><ReplyIcon /></button>
+        )}
+        {onToggleSave && (
+          <button
+            aria-label={saved ? "Remove from saved" : "Save for later"}
+            title={saved ? "Remove from saved" : "Save for later"}
+            onClick={() => onToggleSave(message)}
+            className={`rounded p-1 hover:bg-black/10 dark:hover:bg-white/10 ${saved ? "text-blue-600" : ""}`}
+          >
+            <BookmarkIcon filled={saved} />
+          </button>
+        )}
+        {onTogglePin && !readOnly && (
+          <button
+            aria-label={message.pin ? "Unpin message" : "Pin message"}
+            title={message.pin ? "Unpin message" : "Pin to channel"}
+            onClick={() => onTogglePin(message)}
+            className={`rounded p-1 hover:bg-black/10 dark:hover:bg-white/10 ${message.pin ? "text-amber-600" : ""}`}
+          >
+            <PinIcon />
+          </button>
         )}
         {canEdit && !editing && (
           <button aria-label="Edit message" onClick={startEdit} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><PencilIcon /></button>

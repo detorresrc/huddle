@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { channelTopic, type ChannelEvent, type MessageDTO } from "@huddle/shared/events";
+import { channelTopic, userTopic, type ChannelEvent, type MessageDTO } from "@huddle/shared/events";
 import {
   deleteMessage,
   editMessage,
@@ -10,13 +10,16 @@ import {
   loadOlderMessages,
   loadThread,
   sendMessage,
+  togglePin,
   toggleReaction,
+  toggleSaved,
 } from "@/app/chat-actions";
 import { startMeeting } from "@/app/meeting-actions";
 import { Composer } from "./composer";
 import { FormattedInline } from "./formatted-body";
 import { VideoIcon } from "./icons";
 import { MessageItem } from "./message-item";
+import { PinnedMessages } from "./pinned-messages";
 import { useRealtime } from "./realtime-provider";
 import { ThreadPanel } from "./thread-panel";
 
@@ -45,6 +48,7 @@ export function ChatView({
   initialHasNewer = false,
   highlightId,
   initialThreadRootId,
+  initialSavedIds = [],
 }: {
   channelId: string;
   /** Heading content, e.g. a channel icon and name, or a person's name. */
@@ -67,6 +71,8 @@ export function ChatView({
   highlightId?: string;
   /** Thread to open on load, when the highlighted message is a reply. */
   initialThreadRootId?: string | null;
+  /** Messages in this channel the current user saved. */
+  initialSavedIds?: string[];
 }) {
   const { subscribe, send, status, connectionId } = useRealtime();
   const [messages, setMessages] = useState(initialMessages);
@@ -79,6 +85,9 @@ export function ChatView({
     return root ? { root, messages: [root], loading: true } : null;
   });
   const [typing, setTyping] = useState<Record<string, Typing>>({});
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(() => new Set(initialSavedIds));
+  // Bumped on every pin change seen, so an open pinned list reloads.
+  const [pinVersion, setPinVersion] = useState(0);
 
   const listRef = useRef<HTMLUListElement>(null);
   // When opening on a highlighted message, stay there instead of jumping to the newest.
@@ -156,6 +165,7 @@ export function ChatView({
         applyReactions(event.messageId, event.reactions);
       } else if (event.type === "message.updated") {
         applyUpdated(event.message);
+        setPinVersion((v) => v + 1);
       } else if (event.type === "message.deleted") {
         applyDeleted(event.messageId, event.threadRootId, event.rootReplyCount);
       } else if (event.type === "typing") {
@@ -166,6 +176,22 @@ export function ChatView({
       }
     });
   }, [channelId, subscribe, applyMessage, applyReactions, applyUpdated, applyDeleted]);
+
+  // Saving is per person; other tabs of the same person follow along.
+  useEffect(
+    () =>
+      subscribe(userTopic(currentUser.id), (event) => {
+        if (event.type !== "saved.changed") return;
+        setSavedIds((prev) => {
+          if (prev.has(event.messageId) === event.saved) return prev;
+          const next = new Set(prev);
+          if (event.saved) next.add(event.messageId);
+          else next.delete(event.messageId);
+          return next;
+        });
+      }),
+    [subscribe, currentUser.id],
+  );
 
   // Fill gaps after every (re)connect.
   useEffect(() => {
@@ -293,6 +319,30 @@ export function ChatView({
     if (res.error) window.alert(res.error);
   }
 
+  async function handleTogglePin(message: MessageDTO) {
+    const res = await togglePin(channelId, message.id);
+    if (res.error) window.alert(res.error);
+  }
+
+  async function handleUnpin(messageId: string) {
+    const res = await togglePin(channelId, messageId);
+    if (res.error) window.alert(res.error);
+  }
+
+  async function handleToggleSave(message: MessageDTO) {
+    const res = await toggleSaved(channelId, message.id);
+    if (res.error) {
+      window.alert(res.error);
+      return;
+    }
+    setSavedIds((prev) => {
+      const next = new Set(prev);
+      if (res.saved) next.add(message.id);
+      else next.delete(message.id);
+      return next;
+    });
+  }
+
   async function handleReact(messageId: string, emoji: string) {
     const res = await toggleReaction(channelId, messageId, emoji);
     if (res.reactions) applyReactions(messageId, res.reactions);
@@ -342,6 +392,7 @@ export function ChatView({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <PinnedMessages channelId={channelId} version={pinVersion} onUnpin={readOnly ? undefined : handleUnpin} />
             {headerExtra}
             {status !== "open" && (
               <span className="whitespace-nowrap text-xs text-amber-600" role="status">
@@ -387,6 +438,9 @@ export function ChatView({
               onDelete={readOnly ? undefined : handleDelete}
               readOnly={readOnly}
               highlighted={m.id === highlightId}
+              saved={savedIds.has(m.id)}
+              onToggleSave={handleToggleSave}
+              onTogglePin={readOnly ? undefined : handleTogglePin}
             />
           ))}
           {hasNewer && (
@@ -425,6 +479,9 @@ export function ChatView({
           typingNames={typingIn(thread.root.id)}
           currentUserId={currentUser.id}
           highlightId={highlightId}
+          savedIds={savedIds}
+          onToggleSave={handleToggleSave}
+          onTogglePin={readOnly ? undefined : handleTogglePin}
           onClose={() => setThread(null)}
           onReact={handleReact}
           onEdit={handleEdit}

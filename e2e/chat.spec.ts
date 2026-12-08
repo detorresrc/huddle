@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { createChannel, fixture, openChannel, pageAs, send, unique } from "./helpers";
+import { createChannel, expect, fixture, openChannel, pageAs, send, test, unique } from "./helpers";
 
 test("messages show formatting", async ({ browser }) => {
   const { slug } = fixture();

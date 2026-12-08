@@ -64,7 +64,7 @@ export async function sendMail(mail: Mail): Promise<boolean> {
   }
 }
 
-const escapeHtml = (s: string) =>
+export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** A plain, single-button email in both text and HTML forms. All values are escaped. */

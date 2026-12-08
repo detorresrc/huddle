@@ -56,6 +56,8 @@ alias dc='docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.en
 | `SMTP_SECURE` | no | `false` for port 587 (STARTTLS), `true` for port 465 (TLS from the start). |
 | `SMTP_USER`, `SMTP_PASS` | no | SMTP login. Leave `SMTP_USER` empty for servers without authentication. |
 | `MAIL_FROM` | no | Sender, e.g. `Huddle <no-reply@meet.example.com>`. Defaults to `no-reply@DOMAIN`. |
+| `MENTION_EMAIL_DELAY_MINUTES` | no | Minutes a mention stays unread before it's emailed. Default 15. |
+| `MENTION_EMAIL_INTERVAL_MINUTES` | no | Minimum minutes between two mention emails to the same person. Default 60. |
 | `MAX_UPLOAD_MB` | no | Per-file upload limit. Default `25`. |
 
 After changing `deploy/.env`, apply it with `dc up -d` (no rebuild needed).
@@ -94,6 +96,10 @@ dc up -d --build
 ```
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
+
+### Upgrading to the pins, saved messages and mention emails release
+
+Adds one migration (pinned and saved messages, email preferences). Run the normal update. Mention emails need the SMTP settings from [Email](#email); without them nothing is sent. Mentions from before the update are never emailed. To change the timing, set `MENTION_EMAIL_DELAY_MINUTES` or `MENTION_EMAIL_INTERVAL_MINUTES` in `deploy/.env` (see [Settings](#settings-deployenv)).
 
 ### Upgrading to the search and online status release
 

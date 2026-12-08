@@ -80,6 +80,14 @@ Taken in a headless browser with no camera or microphone, so the call shows plac
 
 ![Channel settings: rename, topic, archive.](docs/screenshots/18-channel-settings.png)
 
+**Pinned messages, listed from the pin button in the channel header.**
+
+![Pinned messages, listed from the pin button in the channel header.](docs/screenshots/19-pinned-messages.png)
+
+**Saved messages, private to you.**
+
+![Saved messages, private to you.](docs/screenshots/20-saved-messages.png)
+
 **Sign in.**
 
 ![Sign in.](docs/screenshots/01-login.png)
@@ -110,7 +118,7 @@ npx playwright install chromium
 E2E_DATABASE_URL=postgres://huddle:huddle@localhost:5432/huddle_e2e npm run test:e2e
 ```
 
-The browser tests start their own web server (port 3100) and realtime gateway (port 4101), sign up fresh users on each run, and cover formatting, channel settings, search (including private-channel access), online status and the phone layout.
+The browser tests start their own web server (port 3100), realtime gateway (port 4101) and a local mail catcher (`e2e/smtp-sink.mjs`, ports 2598–2599), sign up fresh users on each run, and cover formatting, channel settings, search (including private-channel access), online status, pins, saved messages, mention emails and the phone layout. The mention-email test waits about a minute and a half.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: lint, type checks and unit tests, a build with no database (like the Docker build), the browser tests against Postgres 17, and a build of the three Docker images.
 
@@ -134,5 +142,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push 
 - Formatting: messages support **bold**, _italic_ (or *italic*), ~~strikethrough~~, `code`, fenced code blocks, `>` quotes, and `-` / `1.` lists. Parsing is done by a small parser in `lib/format.ts` that produces a tree rendered by React, so no HTML from messages reaches the page. `snake_case` and `2*3` stay as typed. Notifications show the text without formatting marks.
 - Search: the sidebar search box (and `/t/<slug>/search`) finds messages containing every word typed, as word prefixes ("deplo" finds "deploy"), plus messages whose attached file names contain the words. Results come only from channels the person can read, newest first (50 at most), optionally limited to one channel. It uses a generated `tsvector` column with the `simple` configuration (no English-only stemming) and a GIN index. Opening a result shows the channel around that message (`?m=<id>`), highlighted; a reply opens in its thread. When newer messages aren't loaded yet, the list offers "Load newer messages" and "Jump to latest" instead of showing a gap.
 - Online status: a green dot shows who has Huddle open, on message avatars, direct messages in the sidebar, the DM header, channel member lists and "New conversation". The realtime gateway counts a person as online while any of their tabs is connected (with a 5-second grace period so reloads don't flicker) and sends changes on `presence:<teamId>`, only to members of that team.
+- Pinned messages: the pin button on a message pins it to the channel for everyone (anyone who can post there; up to 50 per channel). Pinned messages show "Pinned by …", and the pin button in the channel header lists them; opening one jumps to the message.
+- Saved messages: the bookmark button saves a message for yourself only (up to 500). "Saved" in the sidebar lists them for the team, leaving out deleted messages and channels you can no longer read.
+- Mention emails: when someone mentions you and you haven't read it 15 minutes later (you haven't opened the channel or the activity feed), you get an email with links straight to the messages. At most one email an hour; mentions in between are collected into the next one. Turn it off under Email notifications in your profile. Needs SMTP. The check runs in the same 30-second loop as meeting reminders and claims work atomically in Postgres. `MENTION_EMAIL_DELAY_MINUTES` and `MENTION_EMAIL_INTERVAL_MINUTES` change the 15 and 60 minutes.
 - Channel settings: the gear button in a channel header (for the channel creator and team owners/admins) renames the channel, sets its topic (shown under the name, with inline formatting), and archives or unarchives it. Names stay unique in the team.
 - Two-factor authentication: authenticator-app codes (TOTP) set up with a QR code, plus 10 single-use backup codes. A code must be confirmed before it turns on; turning it off or making new backup codes needs the password. Sign-in then asks for a code, with an option to trust the device for 30 days. Better Auth limits two-factor requests to 3 per 10 seconds and locks two-factor sign-in after 10 wrong codes.

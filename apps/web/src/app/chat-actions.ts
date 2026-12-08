@@ -2,11 +2,12 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { canAccessChannel, messages, reactions } from "@huddle/db";
-import { channelTopic, REACTION_EMOJIS, type ReactionSummary } from "@huddle/shared/events";
+import { canAccessChannel, messages, pinnedMessages, reactions, savedMessages } from "@huddle/db";
+import { channelTopic, MAX_PINS_PER_CHANNEL, MAX_SAVED_PER_USER, REACTION_EMOJIS, userTopic, type ReactionSummary } from "@huddle/shared/events";
 import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
-import { getReactions, listChannelMessages, listNewerMessages, listThread } from "@/lib/messages";
+import { getMessageDTO, getReactions, listChannelMessages, listNewerMessages, listThread } from "@/lib/messages";
+import { countPinned, countSaved, listPinned } from "@/lib/pins";
 import { deleteMessageById, editMessageBody } from "@/lib/message-edits";
 import { notifyReaction } from "@/lib/notify";
 import { postMessage, type PostResult } from "@/lib/post-message";
@@ -107,4 +108,60 @@ export async function loadThread(channelId: string, rootId: string) {
   await assertAccess(user.id, channelId);
   if (!uuid.safeParse(rootId).success) throw new Error("Not found");
   return listThread(channelId, rootId);
+}
+
+async function liveMessageIn(channelId: string, messageId: string) {
+  if (!uuid.safeParse(messageId).success) return null;
+  const [msg] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.id, messageId), eq(messages.channelId, channelId), isNull(messages.deletedAt)))
+    .limit(1);
+  return msg ?? null;
+}
+
+/** Pins or unpins a message for everyone in the channel. */
+export async function togglePin(channelId: string, messageId: string): Promise<{ pinned?: boolean; error?: string }> {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
+  if (!(await liveMessageIn(channelId, messageId))) return { error: "This message no longer exists" };
+
+  const removed = await db.delete(pinnedMessages).where(eq(pinnedMessages.messageId, messageId)).returning({ id: pinnedMessages.messageId });
+  if (removed.length === 0) {
+    if ((await countPinned(channelId)) >= MAX_PINS_PER_CHANNEL) {
+      return { error: `A channel can have up to ${MAX_PINS_PER_CHANNEL} pinned messages. Unpin one first.` };
+    }
+    await db.insert(pinnedMessages).values({ messageId, channelId, pinnedBy: user.id }).onConflictDoNothing();
+  }
+  const dto = await getMessageDTO(messageId);
+  if (dto) await publish(channelTopic(channelId), { type: "message.updated", message: dto });
+  return { pinned: removed.length === 0 };
+}
+
+export async function loadPinned(channelId: string) {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  return listPinned(channelId);
+}
+
+/** Saves or unsaves a message for the current user only. */
+export async function toggleSaved(channelId: string, messageId: string): Promise<{ saved?: boolean; error?: string }> {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  if (!(await liveMessageIn(channelId, messageId))) return { error: "This message no longer exists" };
+
+  const removed = await db
+    .delete(savedMessages)
+    .where(and(eq(savedMessages.userId, user.id), eq(savedMessages.messageId, messageId)))
+    .returning({ id: savedMessages.messageId });
+  if (removed.length === 0) {
+    if ((await countSaved(user.id)) >= MAX_SAVED_PER_USER) {
+      return { error: `You can save up to ${MAX_SAVED_PER_USER} messages. Remove some from Saved first.` };
+    }
+    await db.insert(savedMessages).values({ userId: user.id, messageId }).onConflictDoNothing();
+  }
+  const saved = removed.length === 0;
+  await publish(userTopic(user.id), { type: "saved.changed", messageId, saved });
+  return { saved };
 }
