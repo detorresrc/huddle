@@ -32,6 +32,16 @@ export interface MessageDTO {
   pin: { byName: string | null; at: string } | null;
 }
 
+/** A person's status and do-not-disturb, as shown to their teams. */
+export interface PersonStatus {
+  emoji: string | null;
+  text: string | null;
+  /** When the status clears itself (ISO), or null to keep it. */
+  expiresAt: string | null;
+  /** Notifications paused until this time (ISO). */
+  dndUntil: string | null;
+}
+
 export type ChannelEvent =
   | { type: "message.created"; message: MessageDTO; rootReplyCount?: number }
   | { type: "reaction.updated"; messageId: string; reactions: ReactionSummary }
@@ -57,6 +67,8 @@ export type ChannelEvent =
   | { type: "presence.snapshot"; online: string[] }
   /** Sent on `presence:<teamId>`: someone came online or went offline. */
   | { type: "presence.changed"; userId: string; online: boolean }
+  /** Sent on `presence:<teamId>`: someone changed their status or do-not-disturb. */
+  | { type: "status.changed"; userId: string; status: PersonStatus }
   /** Sent on `user:<id>`: the user saved or unsaved a message (keeps their other tabs in sync). */
   | { type: "saved.changed"; messageId: string; saved: boolean };
 
@@ -76,8 +88,10 @@ export const channelTopic = (channelId: string) => `channel:${channelId}`;
 export const userTopic = (userId: string) => `user:${userId}`;
 export const presenceTopic = (teamId: string) => `presence:${teamId}`;
 
+/** The quick reactions shown first; the full list is in `@huddle/shared/emoji`. */
 export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
 export const MAX_MESSAGE_LENGTH = 4000;
+export const MAX_STATUS_LENGTH = 100;
 export const MAX_ATTACHMENTS = 10;
 export const MAX_PINS_PER_CHANNEL = 50;
 export const MAX_SAVED_PER_USER = 500;
