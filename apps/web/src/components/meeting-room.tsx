@@ -4,10 +4,14 @@ import "@livekit/components-styles";
 import { LiveKitRoom, PreJoin, VideoConference, type LocalUserChoices } from "@livekit/components-react";
 import { DisconnectReason } from "livekit-client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HostControls } from "./host-controls";
+import { LobbyPanel } from "./lobby-panel";
 
-type Joined = { choices: LocalUserChoices; token: string; url: string; isHost: boolean };
+type Joined = { choices: LocalUserChoices; token: string; url: string; isHost: boolean; waitingRoom: boolean };
+type TokenReply = { token?: string; url?: string; isHost?: boolean; waitingRoom?: boolean; status?: "waiting" | "denied"; error?: string };
+
+const WAITING_POLL_MS = 3000;
 
 /** Turns browser media errors into advice. Device problems don't stop anyone from joining. */
 function describeDeviceError(e: Error) {
@@ -40,21 +44,59 @@ export function MeetingRoom({
   const [deviceNote, setDeviceNote] = useState<string>();
   const [joining, setJoining] = useState(false);
   const [ended, setEnded] = useState<string>();
+  // Waiting room: the choices made on the join screen, kept while a host decides.
+  const [waiting, setWaiting] = useState<LocalUserChoices>();
+  const [denied, setDenied] = useState<LocalUserChoices>();
 
-  async function join(choices: LocalUserChoices) {
+  /** Asks for a token. Resolves once it's settled: joined, waiting, turned away, or an error. */
+  async function requestToken(choices: LocalUserChoices, askAgain = false) {
+    const res = await fetch(`/api/meetings/${meetingId}/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ askAgain }),
+    });
+    const data = (await res.json().catch(() => ({}))) as TokenReply;
+    if (res.status === 202 && data.status === "waiting") {
+      setWaiting(choices);
+      return;
+    }
+    if (res.status === 403 && data.status === "denied") {
+      setWaiting(undefined);
+      setDenied(choices);
+      return;
+    }
+    if (!res.ok || !data.token || !data.url) throw new Error(data.error ?? "Could not get a meeting token");
+    setWaiting(undefined);
+    setDenied(undefined);
+    setJoined({ choices, token: data.token, url: data.url, isHost: !!data.isHost, waitingRoom: !!data.waitingRoom });
+  }
+
+  async function join(choices: LocalUserChoices, askAgain = false) {
     setError(undefined);
     setJoining(true);
     try {
-      const res = await fetch(`/api/meetings/${meetingId}/token`, { method: "POST" });
-      const data = (await res.json().catch(() => ({}))) as { token?: string; url?: string; isHost?: boolean; error?: string };
-      if (!res.ok || !data.token || !data.url) throw new Error(data.error ?? "Could not get a meeting token");
-      setJoined({ choices, token: data.token, url: data.url, isHost: !!data.isHost });
+      await requestToken(choices, askAgain);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not join the meeting");
     } finally {
       setJoining(false);
     }
   }
+
+  // While waiting, ask again every few seconds; a host's "Admit" answers the next request.
+  const requestRef = useRef(requestToken);
+  useEffect(() => {
+    requestRef.current = requestToken;
+  });
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => {
+      requestRef.current(waiting).catch(() => {
+        /* a missed poll is retried on the next one */
+      });
+    }, WAITING_POLL_MS);
+    return () => clearInterval(id);
+  }, [waiting]);
 
   if (ended) {
     return (
@@ -66,6 +108,34 @@ export function MeetingRoom({
     );
   }
 
+  if (waiting || denied) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 bg-neutral-950 p-6 text-center text-white">
+        <h1 className="text-xl font-semibold">{title}</h1>
+        {waiting ? (
+          <>
+            <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+            <p role="status">Waiting for a host to let you in…</p>
+            <p className="max-w-sm text-sm text-neutral-400">
+              This meeting has a waiting room. Keep this page open; you&apos;ll join as soon as a host admits you.
+            </p>
+          </>
+        ) : (
+          <>
+            <p role="status">A host didn&apos;t let you in.</p>
+            <button disabled={joining} onClick={() => denied && join(denied, true)} className="btn-primary">
+              {joining ? "Asking…" : "Ask again"}
+            </button>
+          </>
+        )}
+        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+        <button onClick={() => router.push(backHref)} className="text-sm text-neutral-300 underline hover:text-white">
+          {waiting ? "Leave" : "Back"}
+        </button>
+      </main>
+    );
+  }
+
   if (!joined) {
     return (
       // Dark like the call itself. LiveKit's theme sets light text, which was unreadable on white.
@@ -73,7 +143,7 @@ export function MeetingRoom({
         <h1 className="text-xl font-semibold">{title}</h1>
         <PreJoin
           defaults={{ username: userName, videoEnabled: true, audioEnabled: true }}
-          onSubmit={join}
+          onSubmit={(choices) => join(choices)}
           onError={(e) => setDeviceNote(describeDeviceError(e))}
           joinLabel={joining ? "Joining…" : "Join meeting"}
           persistUserChoices={false}
@@ -85,7 +155,7 @@ export function MeetingRoom({
     );
   }
 
-  const { choices, token, url, isHost } = joined;
+  const { choices, token, url, isHost, waitingRoom } = joined;
   return (
     <LiveKitRoom
       data-lk-theme="default"
@@ -105,6 +175,7 @@ export function MeetingRoom({
       <div className="relative h-full">
         <VideoConference />
         {isHost && <HostControls meetingId={meetingId} />}
+        {isHost && waitingRoom && <LobbyPanel meetingId={meetingId} />}
       </div>
     </LiveKitRoom>
   );

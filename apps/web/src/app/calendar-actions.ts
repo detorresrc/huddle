@@ -142,6 +142,7 @@ export async function createScheduledMeeting(slug: string, _prev: FormState, for
         startsAt: new Date(input.startsAt),
         endsAt: new Date(input.endsAt),
         ...repeat.value,
+        waitingRoom: formData.get("waitingRoom") === "on",
         createdBy: user.id,
       })
       .returning({ id: meetings.id });
@@ -207,6 +208,7 @@ export async function updateScheduledMeeting(
         startsAt: newStart,
         endsAt: newEnd,
         ...repeat.value,
+        waitingRoom: formData.get("waitingRoom") === "on",
         // A new time earns a new reminder; skipped dates belonged to the old schedule.
         ...(timeChanged || ruleChanged ? { reminderSentAt: null, reminderSentFor: null, skippedOccurrences: [] } : {}),
       })

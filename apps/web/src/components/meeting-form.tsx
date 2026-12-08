@@ -46,6 +46,7 @@ export function MeetingForm({
     attendeeIds: string[];
     recurrence: string;
     until: string;
+    waitingRoom: boolean;
   };
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
@@ -63,6 +64,7 @@ export function MeetingForm({
     return toLocalInput(d);
   });
   const [everyone, setEveryone] = useState(false);
+  const [waitingRoom, setWaitingRoom] = useState(initial?.waitingRoom ?? false);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [attendeeIds, setAttendeeIds] = useState<string[]>(initial?.attendeeIds ?? []);
@@ -163,6 +165,14 @@ export function MeetingForm({
           </ul>
         )}
       </fieldset>
+
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="waitingRoom" checked={waitingRoom} onChange={(e) => setWaitingRoom(e.target.checked)} className="mt-0.5" />
+        <span>
+          <span className="font-medium">Waiting room</span>
+          <span className="block text-xs opacity-60">Invitees wait until a host lets them in. Hosts (you and team admins) join directly.</span>
+        </span>
+      </label>
 
       {state?.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
       <div className="flex items-center gap-3">
