@@ -1,4 +1,5 @@
 import { startDm } from "@/app/channel-actions";
+import { StatusDot } from "./presence-provider";
 
 /** Start a conversation with one person (direct message) or several (group conversation). */
 export function DmStarter({ slug, people }: { slug: string; people: { id: string; name: string }[] }) {
@@ -13,7 +14,7 @@ export function DmStarter({ slug, people }: { slug: string; people: { id: string
             {people.map((p) => (
               <li key={p.id}>
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" name="userId" value={p.id} /> {p.name}
+                  <input type="checkbox" name="userId" value={p.id} /> <StatusDot userId={p.id} /> {p.name}
                 </label>
               </li>
             ))}

@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { canAccessChannel, channelMembers, channels, teamMembers } from "@huddle/db";
 import { userTopic } from "@huddle/shared/events";
+import { channelNameSchema, channelTopicSchema } from "@/lib/channel-name";
 import { db } from "@/lib/db";
 import { publish, revokeChannels } from "@/lib/realtime";
 import { getMembership, requireUser } from "@/lib/session";
@@ -167,4 +168,41 @@ export async function archiveChannel(slug: string, channelId: string) {
 
 export async function unarchiveChannel(slug: string, channelId: string) {
   return setArchived(slug, channelId, false);
+}
+
+/** Renames a channel and/or sets its topic. Same permission as archiving. */
+export async function updateChannel(slug: string, channelId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const membership = await getMembership(me.id, slug);
+  const channel = await loadChannel(channelId);
+  if (!membership || !channel || channel.teamId !== membership.team.id || !(await canAccessChannel(db, me.id, channelId))) {
+    return { error: "Not found" };
+  }
+  if (channel.type === "dm") return { error: "Conversations can't be renamed" };
+  if (channel.archivedAt) return { error: "Unarchive the channel before editing it" };
+  if (!(await canManage(me.id, channel))) return { error: "Only the channel creator or a team admin can do this" };
+
+  const name = channelNameSchema.safeParse(formData.get("name") ?? "");
+  if (!name.success) return { error: name.error.issues[0].message };
+  const topic = channelTopicSchema.safeParse(formData.get("topic") ?? "");
+  if (!topic.success) return { error: topic.error.issues[0].message };
+
+  if (name.data !== channel.name) {
+    const [taken] = await db
+      .select({ id: channels.id })
+      .from(channels)
+      .where(and(eq(channels.teamId, channel.teamId), eq(channels.name, name.data), ne(channels.id, channelId)))
+      .limit(1);
+    if (taken) return { error: "A channel with that name already exists" };
+  }
+
+  try {
+    await db.update(channels).set({ name: name.data, topic: topic.data }).where(eq(channels.id, channelId));
+  } catch {
+    // Lost a race with another rename to the same name (unique index).
+    return { error: "A channel with that name already exists" };
+  }
+  await publish((await audienceOf(channel)).map(userTopic), { type: "channels.changed" });
+  revalidatePath("/t/[slug]", "layout");
+  return undefined;
 }

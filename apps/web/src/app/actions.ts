@@ -6,18 +6,15 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { channelMembers, channels, teamMembers, teams } from "@huddle/db";
+import { channelNameSchema } from "@/lib/channel-name";
 import { db } from "@/lib/db";
-import { revokeChannels } from "@/lib/realtime";
+import { presenceTopic } from "@huddle/shared/events";
+import { revokeChannels, revokeTopics } from "@/lib/realtime";
 import { getMembership, requireUser } from "@/lib/session";
 
 export type FormState = { error?: string } | undefined;
 
 const teamNameSchema = z.string().trim().min(2, "Name must be at least 2 characters").max(60);
-const channelNameSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "Use lowercase letters, numbers and dashes (max 40)");
 
 function slugify(name: string) {
   return (
@@ -115,6 +112,7 @@ export async function leaveTeam(slug: string) {
     }
   });
   await revokeChannels(user.id, teamChannelIds);
+  await revokeTopics(user.id, [presenceTopic(membership.team.id)]);
   revalidatePath("/teams");
   redirect("/teams");
 }

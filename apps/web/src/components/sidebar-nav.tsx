@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BellIcon, CalendarIcon, ChannelIcon, UsersIcon } from "./icons";
+import { StatusDot } from "./presence-provider";
 import { useUnread } from "./unread-provider";
 
-type Item = { id: string; label: string; type?: string };
+/** `userId` is set for one-to-one DMs, to show that person's status. */
+type Item = { id: string; label: string; type?: string; userId?: string };
 
 function Badge({ count, mention }: { count: number; mention?: boolean }) {
   if (!count) return null;
@@ -45,7 +47,9 @@ export function SidebarNav({
         aria-current={active ? "page" : undefined}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${active ? "bg-black/10 dark:bg-white/15" : ""} ${unread ? "font-semibold" : ""}`}
       >
-        {item.type === "group" ? (
+        {item.userId ? (
+          <span className="flex w-3.5 shrink-0 justify-center"><StatusDot userId={item.userId} /></span>
+        ) : item.type === "group" ? (
           <UsersIcon size={14} aria-label="Group conversation" className="inline-block shrink-0 opacity-70" />
         ) : (
           item.type && <ChannelIcon type={item.type} size={14} className="inline-block shrink-0 opacity-70" />
@@ -57,7 +61,7 @@ export function SidebarNav({
   };
 
   return (
-    <nav className="flex-1 space-y-1 overflow-y-auto max-md:flex-none max-md:overflow-visible" aria-label="Channels">
+    <nav className="flex-[1_0_auto] space-y-1" aria-label="Channels">
       <Link
         href={`/t/${slug}/activity`}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.endsWith("/activity") ? "bg-black/10 dark:bg-white/15" : ""}`}

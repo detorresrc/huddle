@@ -95,6 +95,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the search and online status release
+
+Adds one migration: a search column and index on messages. Postgres fills it in for existing messages while the migration runs; on a large message history this can take a while, and new messages wait until it finishes. Run the normal update. Nothing to change in `deploy/.env`.
+
 ### Upgrading to the profile and two-factor release
 
 Adds one migration (two-factor tables, profile pictures). Run the normal update. Profile pictures are stored in the existing `uploads` volume, so they're included in the uploads backup.
@@ -161,4 +165,5 @@ Files are stored on local disk in the `uploads` volume (limit 25 MB each; set `M
 
 - **Restrictive networks:** users behind firewalls that block both UDP and arbitrary TCP ports may fail to connect to calls. LiveKit's built-in TURN server on 443 solves this; it needs its own domain and certificate and is not set up here.
 - **Single node:** one LiveKit instance serves all rooms. Multi-node setups need Redis and are out of scope.
-- **Not verified here:** `docker build` was not run in the authoring environment (no container runtime). The Compose file, Caddyfile, and LiveKit config were validated with the real tools, and each image stage's commands were run by hand. Watch the first build for surprises.
+- **One realtime gateway:** live events and online status are kept in the gateway's memory, so run a single `realtime` container (as the Compose file does).
+- **Image builds:** GitHub Actions builds all three Docker images on every pull request. Starting the full Compose stack is not tested automatically.

@@ -6,6 +6,8 @@ import { RealtimeProvider } from "@/components/realtime-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 import { PushToggle } from "@/components/push-toggle";
 import { MobileShell } from "@/components/mobile-shell";
+import { SearchIcon } from "@/components/icons";
+import { PresenceProvider } from "@/components/presence-provider";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { UnreadProvider } from "@/components/unread-provider";
 import { Avatar } from "@/components/avatar";
@@ -45,6 +47,7 @@ export default async function TeamLayout({
   return (
     <RealtimeProvider>
       <SidebarSync userId={user.id} />
+      <PresenceProvider teamId={team.id}>
       <UnreadProvider userId={user.id} initialCounts={counts} initialActivity={activity}>
     <MobileShell
       teamName={team.name}
@@ -54,11 +57,16 @@ export default async function TeamLayout({
           <h2 className="truncate text-lg font-semibold">{team.name}</h2>
         </div>
 
+        <form role="search" action={`/t/${slug}/search`} className="relative">
+          <SearchIcon size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
+          <input type="search" name="q" placeholder="Search" aria-label="Search messages and files" maxLength={200} className="input py-1.5 pl-8" />
+        </form>
+
         <SidebarNav
           slug={slug}
           channels={list.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
           archived={archived.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
-          dms={dms.map((d) => ({ id: d.id, label: d.partnerName, type: d.isGroup ? "group" : undefined }))}
+          dms={dms.map((d) => ({ id: d.id, label: d.partnerName, type: d.isGroup ? "group" : undefined, userId: d.partnerId ?? undefined }))}
         />
 
         <DmStarter slug={slug} people={people.filter((p) => p.id !== user.id)} />
@@ -93,6 +101,7 @@ export default async function TeamLayout({
       {children}
     </MobileShell>
       </UnreadProvider>
+      </PresenceProvider>
     </RealtimeProvider>
   );
 }

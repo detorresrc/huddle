@@ -21,6 +21,7 @@ export function ThreadPanel({
   onSend,
   onTyping,
   mentionCandidates,
+  highlightId,
 }: {
   channelId: string;
   messages: MessageDTO[];
@@ -36,11 +37,21 @@ export function ThreadPanel({
   onSend: (body: string, fileIds: string[]) => Promise<string | undefined>;
   onTyping: () => void;
   mentionCandidates: { id: string; name: string }[];
+  /** Reply to scroll to and highlight once, e.g. a search result. */
+  highlightId?: string;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const highlightShown = useRef(false);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length]);
+    const target = !highlightShown.current && highlightId ? listRef.current?.querySelector(`[data-message-id="${CSS.escape(highlightId)}"]`) : null;
+    if (target) {
+      highlightShown.current = true;
+      target.scrollIntoView({ block: "center" });
+    } else {
+      endRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [messages.length, highlightId]);
 
   return (
     <aside aria-label="Thread" className="fixed inset-0 z-40 flex flex-col bg-background md:static md:z-auto md:w-96 md:shrink-0 md:border-l md:border-black/10 md:dark:border-white/15">
@@ -48,10 +59,10 @@ export function ThreadPanel({
         <h2 className="font-semibold">Thread</h2>
         <button onClick={onClose} aria-label="Close thread" className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><CloseIcon size={18} /></button>
       </header>
-      <ul className="flex-1 space-y-1 overflow-y-auto p-2">
+      <ul ref={listRef} className="flex-1 space-y-1 overflow-y-auto p-2">
         {loading && messages.length === 0 && <li className="p-3 text-sm opacity-60">Loading…</li>}
         {messages.map((m) => (
-          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={readOnly ? undefined : onEdit} onDelete={readOnly ? undefined : onDelete} canModerate={canModerate} readOnly={readOnly} />
+          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={readOnly ? undefined : onEdit} onDelete={readOnly ? undefined : onDelete} canModerate={canModerate} readOnly={readOnly} highlighted={m.id === highlightId} />
         ))}
         <div ref={endRef} />
       </ul>

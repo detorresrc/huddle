@@ -3,23 +3,9 @@
 import { useRef, useState } from "react";
 import { INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
 import { formatSize } from "@/lib/upload";
-import { Avatar } from "./avatar";
+import { FormattedBody } from "./formatted-body";
+import { AvatarWithPresence } from "./presence-provider";
 import { FileIcon, PencilIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
-
-// Only http(s) links and in-app meeting links become clickable.
-const LINK_RE = /(https?:\/\/[^\s<]+|\/m\/[0-9a-f-]{36})/g;
-
-function renderBody(body: string) {
-  return body.split(LINK_RE).map((part, i) =>
-    i % 2 === 1 ? (
-      <a key={i} href={part} className="text-blue-600 underline" target={part.startsWith("/") ? undefined : "_blank"} rel="noopener noreferrer">
-        {part}
-      </a>
-    ) : (
-      part
-    ),
-  );
-}
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -34,6 +20,7 @@ export function MessageItem({
   onDelete,
   canModerate = false,
   readOnly = false,
+  highlighted = false,
 }: {
   message: MessageDTO;
   currentUserId: string;
@@ -46,6 +33,8 @@ export function MessageItem({
   canModerate?: boolean;
   /** Archived channel: show reactions but allow no changes. */
   readOnly?: boolean;
+  /** Marks the message someone jumped to (from search). */
+  highlighted?: boolean;
 }) {
   const [picker, setPicker] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -95,9 +84,9 @@ export function MessageItem({
   const chips = Object.entries(message.reactions).filter(([, users]) => users.length > 0);
 
   return (
-    <li tabIndex={0} className="group relative flex gap-2 rounded-lg px-2 py-2 outline-none hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-blue-500 sm:gap-3 sm:px-3 dark:hover:bg-white/5" data-message-id={message.id}>
+    <li tabIndex={0} data-highlighted={highlighted || undefined} className="group relative flex gap-2 rounded-lg px-2 py-2 outline-none data-[highlighted]:bg-amber-400/20 data-[highlighted]:ring-1 data-[highlighted]:ring-amber-500/50 hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-blue-500 sm:gap-3 sm:px-3 dark:hover:bg-white/5" data-message-id={message.id}>
       <div className="pt-0.5">
-        <Avatar name={message.authorName} image={message.authorImage} size={32} />
+        <AvatarWithPresence userId={message.authorId} name={message.authorName} image={message.authorImage} size={32} />
       </div>
       <div className="min-w-0 flex-1">
       <div className="flex items-baseline gap-2">
@@ -139,7 +128,7 @@ export function MessageItem({
           </div>
         </div>
       ) : (
-        message.body && <p className="whitespace-pre-wrap break-words text-sm">{renderBody(message.body)}</p>
+        message.body && <FormattedBody body={message.body} />
       )}
       {message.files.length > 0 && (
         <ul aria-label="Files" className="mt-1 flex flex-wrap gap-2">

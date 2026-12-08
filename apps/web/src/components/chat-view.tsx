@@ -6,6 +6,7 @@ import {
   deleteMessage,
   editMessage,
   loadLatestMessages,
+  loadNewerMessages,
   loadOlderMessages,
   loadThread,
   sendMessage,
@@ -13,6 +14,7 @@ import {
 } from "@/app/chat-actions";
 import { startMeeting } from "@/app/meeting-actions";
 import { Composer } from "./composer";
+import { FormattedInline } from "./formatted-body";
 import { VideoIcon } from "./icons";
 import { MessageItem } from "./message-item";
 import { useRealtime } from "./realtime-provider";
@@ -31,6 +33,7 @@ type Typing = { name: string; threadRootId: string | null; until: number };
 export function ChatView({
   channelId,
   channelLabel,
+  topic,
   composerPlaceholder,
   headerExtra,
   mentionCandidates,
@@ -39,10 +42,15 @@ export function ChatView({
   currentUser,
   initialMessages,
   initialHasMore,
+  initialHasNewer = false,
+  highlightId,
+  initialThreadRootId,
 }: {
   channelId: string;
   /** Heading content, e.g. a channel icon and name, or a person's name. */
   channelLabel: React.ReactNode;
+  /** Channel topic shown under the name. */
+  topic?: string | null;
   composerPlaceholder: string;
   headerExtra?: React.ReactNode;
   mentionCandidates: { id: string; name: string }[];
@@ -53,16 +61,33 @@ export function ChatView({
   currentUser: { id: string; name: string };
   initialMessages: MessageDTO[];
   initialHasMore: boolean;
+  /** True when the view opened on older messages (from search) and newer ones aren't loaded yet. */
+  initialHasNewer?: boolean;
+  /** Message to scroll to and highlight, e.g. a search result. */
+  highlightId?: string;
+  /** Thread to open on load, when the highlighted message is a reply. */
+  initialThreadRootId?: string | null;
 }) {
   const { subscribe, send, status, connectionId } = useRealtime();
   const [messages, setMessages] = useState(initialMessages);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [thread, setThread] = useState<{ root: MessageDTO; messages: MessageDTO[]; loading: boolean } | null>(null);
+  const [hasNewer, setHasNewer] = useState(initialHasNewer);
+  const [loadingNewer, setLoadingNewer] = useState(false);
+  const [thread, setThread] = useState<{ root: MessageDTO; messages: MessageDTO[]; loading: boolean } | null>(() => {
+    const root = initialThreadRootId ? initialMessages.find((m) => m.id === initialThreadRootId) : undefined;
+    return root ? { root, messages: [root], loading: true } : null;
+  });
   const [typing, setTyping] = useState<Record<string, Typing>>({});
 
   const listRef = useRef<HTMLUListElement>(null);
-  const stickToBottom = useRef(true);
+  // When opening on a highlighted message, stay there instead of jumping to the newest.
+  const stickToBottom = useRef(!highlightId);
+  // While newer messages aren't loaded, live ones are skipped; they arrive with "Load newer".
+  const hasNewerRef = useRef(initialHasNewer);
+  useEffect(() => {
+    hasNewerRef.current = hasNewer;
+  }, [hasNewer]);
   const prevHeight = useRef<number | null>(null);
   const threadRootId = thread?.root.id ?? null;
   const threadRootRef = useRef<string | null>(null);
@@ -83,7 +108,7 @@ export function ChatView({
           setMessages((list) => list.map((x) => (x.id === m.threadRootId ? { ...x, replyCount: rootReplyCount } : x)));
         }
         addToThread(m);
-      } else {
+      } else if (!hasNewerRef.current) {
         setMessages((list) => (list.some((x) => x.id === m.id) ? list : mergeById(list, [m])));
       }
     },
@@ -148,9 +173,11 @@ export function ChatView({
     let cancelled = false;
     (async () => {
       try {
-        const latest = await loadLatestMessages(channelId);
-        if (cancelled) return;
-        setMessages((list) => mergeById(list, latest.messages));
+        if (!hasNewerRef.current) {
+          const latest = await loadLatestMessages(channelId);
+          if (cancelled) return;
+          setMessages((list) => mergeById(list, latest.messages));
+        }
         if (threadRootRef.current) {
           const rows = await loadThread(channelId, threadRootRef.current);
           if (!cancelled) setThread((t) => (t ? { ...t, messages: mergeById(t.messages, rows) } : t));
@@ -176,6 +203,22 @@ export function ChatView({
     return () => clearInterval(id);
   }, []);
 
+  // Load the replies of a thread opened on arrival (a search result that is a reply).
+  useEffect(() => {
+    if (!initialThreadRootId) return;
+    let cancelled = false;
+    loadThread(channelId, initialThreadRootId)
+      .then((rows) => {
+        if (!cancelled) setThread((t) => (t && t.root.id === initialThreadRootId ? { ...t, messages: mergeById(t.messages, rows), loading: false } : t));
+      })
+      .catch(() => {
+        if (!cancelled) setThread((t) => (t ? { ...t, loading: false } : t));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [channelId, initialThreadRootId]);
+
   /* ------------------------------ scrolling ------------------------------ */
 
   useLayoutEffect(() => {
@@ -189,13 +232,44 @@ export function ChatView({
     }
   }, [messages]);
 
+  useLayoutEffect(() => {
+    if (!highlightId) return;
+    const id = initialThreadRootId ?? highlightId;
+    listRef.current?.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
+  }, [highlightId, initialThreadRootId]);
+
   /* ------------------------------- actions ------------------------------- */
+
+  async function jumpToLatest() {
+    const latest = await loadLatestMessages(channelId);
+    stickToBottom.current = true;
+    hasNewerRef.current = false;
+    setHasNewer(false);
+    setHasMore(latest.hasMore);
+    setMessages(latest.messages);
+  }
 
   async function handleSend(body: string, fileIds: string[]) {
     stickToBottom.current = true;
     const res = await sendMessage(channelId, body, null, fileIds);
     if (res.error) return res.error;
-    if (res.message) applyMessage(res.message, res.rootReplyCount);
+    if (hasNewerRef.current) await jumpToLatest().catch(() => {});
+    else if (res.message) applyMessage(res.message, res.rootReplyCount);
+  }
+
+  async function handleLoadNewer() {
+    if (loadingNewer || messages.length === 0) return;
+    setLoadingNewer(true);
+    try {
+      const page = await loadNewerMessages(channelId, messages[messages.length - 1].id);
+      setMessages((list) => mergeById(list, page.messages));
+      hasNewerRef.current = page.hasNewer;
+      setHasNewer(page.hasNewer);
+    } catch {
+      /* the button stays; try again */
+    } finally {
+      setLoadingNewer(false);
+    }
   }
 
   async function handleThreadSend(body: string, fileIds: string[]) {
@@ -259,7 +333,14 @@ export function ChatView({
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-2 border-b border-black/10 px-3 py-2 sm:px-4 sm:py-3 dark:border-white/15">
-          <h1 className="flex min-w-0 items-center gap-1.5 truncate font-semibold">{channelLabel}</h1>
+          <div className="min-w-0">
+            <h1 className="flex min-w-0 items-center gap-1.5 truncate font-semibold">{channelLabel}</h1>
+            {topic && (
+              <p className="truncate text-xs opacity-60" title={topic}>
+                <FormattedInline text={topic} />
+              </p>
+            )}
+          </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {headerExtra}
             {status !== "open" && (
@@ -305,8 +386,17 @@ export function ChatView({
               onEdit={readOnly ? undefined : handleEdit}
               onDelete={readOnly ? undefined : handleDelete}
               readOnly={readOnly}
+              highlighted={m.id === highlightId}
             />
           ))}
+          {hasNewer && (
+            <li className="flex items-center justify-center gap-4 py-2 text-sm">
+              <button onClick={handleLoadNewer} disabled={loadingNewer} className="text-blue-600 hover:underline disabled:opacity-50">
+                {loadingNewer ? "Loading…" : "Load newer messages"}
+              </button>
+              <button onClick={() => void jumpToLatest()} className="text-blue-600 hover:underline">Jump to latest</button>
+            </li>
+          )}
         </ul>
 
         <p className="h-5 px-4 text-xs opacity-60" aria-live="polite">
@@ -334,6 +424,7 @@ export function ChatView({
           loading={thread.loading}
           typingNames={typingIn(thread.root.id)}
           currentUserId={currentUser.id}
+          highlightId={highlightId}
           onClose={() => setThread(null)}
           onReact={handleReact}
           onEdit={handleEdit}

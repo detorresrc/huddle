@@ -6,7 +6,7 @@ import { canAccessChannel, messages, reactions } from "@huddle/db";
 import { channelTopic, REACTION_EMOJIS, type ReactionSummary } from "@huddle/shared/events";
 import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
-import { getReactions, listChannelMessages, listThread } from "@/lib/messages";
+import { getReactions, listChannelMessages, listNewerMessages, listThread } from "@/lib/messages";
 import { deleteMessageById, editMessageBody } from "@/lib/message-edits";
 import { notifyReaction } from "@/lib/notify";
 import { postMessage, type PostResult } from "@/lib/post-message";
@@ -87,6 +87,13 @@ export async function loadOlderMessages(channelId: string, beforeId: string) {
   await assertAccess(user.id, channelId);
   if (!uuid.safeParse(beforeId).success) throw new Error("Not found");
   return listChannelMessages(channelId, beforeId);
+}
+
+export async function loadNewerMessages(channelId: string, afterId: string) {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  if (!uuid.safeParse(afterId).success) throw new Error("Not found");
+  return listNewerMessages(channelId, afterId);
 }
 
 export async function loadLatestMessages(channelId: string) {
