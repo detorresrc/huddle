@@ -68,6 +68,18 @@ Taken in a headless browser with no camera or microphone, so the call shows plac
 
 ![Profile pictures next to messages and in the sidebar.](docs/screenshots/15-profile-picture.png)
 
+**Formatted messages, a channel topic, and green dots for people who are online.**
+
+![Formatted messages, a channel topic, and green dots for people who are online.](docs/screenshots/16-formatting-online-status.png)
+
+**Search across channels, with matching words highlighted.**
+
+![Search across channels, with matching words highlighted.](docs/screenshots/17-search.png)
+
+**Channel settings: rename, topic, archive.**
+
+![Channel settings: rename, topic, archive.](docs/screenshots/18-channel-settings.png)
+
 **Sign in.**
 
 ![Sign in.](docs/screenshots/01-login.png)
@@ -83,10 +95,29 @@ npm run dev:realtime
 npm run dev:web
 ```
 
+## Test
+
+```sh
+npm run lint
+npm run typecheck
+npm test                      # unit tests (Vitest): formatting, search, recurrence, tickets
+
+# Browser tests (Playwright) against a production build and a separate, migrated database:
+createdb huddle_e2e           # or any empty Postgres database
+DATABASE_URL=postgres://huddle:huddle@localhost:5432/huddle_e2e npm run db:migrate
+BETTER_AUTH_SECRET=x BETTER_AUTH_URL=http://localhost:3100 npm run build -w @huddle/web
+npx playwright install chromium
+E2E_DATABASE_URL=postgres://huddle:huddle@localhost:5432/huddle_e2e npm run test:e2e
+```
+
+The browser tests start their own web server (port 3100) and realtime gateway (port 4101), sign up fresh users on each run, and cover formatting, channel settings, search (including private-channel access), online status and the phone layout.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: lint, type checks and unit tests, a build with no database (like the Docker build), the browser tests against Postgres 17, and a build of the three Docker images.
+
 ## Notes
 
 - One `.env` at the repo root is shared by the web app, realtime gateway and db package.
-- `next build` needs `DATABASE_URL` set because routes import the database module.
+- `next build` runs without a database or `.env`: no module touches the database at import time.
 - Auth: Better Auth (email and password). Teams are joined through the invite link shown to owners and admins (`/join/<code>`).
 - Chat: messages are written to Postgres by server actions, then pushed to the gateway (`/publish`). Browsers open `/ws` with a 60-second signed ticket from `/api/realtime/ticket`; every subscription is checked against team/channel membership. On reconnect the client refetches recent messages to fill gaps.
 - Meetings: "Start meeting" in a channel creates a LiveKit room, posts a join link in the channel, and opens `/m/<id>`. The server mints a 1-hour LiveKit token only for members who can access the meeting's channel. In-call chat uses LiveKit data channels and is not stored. Run LiveKit locally with `livekit-server --dev` (or the dev compose file).
@@ -100,4 +131,8 @@ npm run dev:web
 - Host controls: the organizer and team owners/admins are hosts. In a call they can mute someone's microphone (that person can unmute themselves), remove someone (they can rejoin), mute everyone, and end the meeting for everyone. Ending an instant meeting closes it for good; a scheduled meeting can be joined again later. Hosts are checked on the server; LiveKit's admin API is reached at `LIVEKIT_API_URL`.
 - Channel management: "New conversation" starts a one-to-one DM or a group conversation (up to 9 people); the same set of people always reuses the same conversation, and group members can leave. The channel creator and team owners/admins can remove people from private channels and archive or unarchive channels. Archived channels are read-only (no messages, reactions, edits, uploads or meetings) and are listed under "Archived"; the team's last open public channel can't be archived. Leaving or being removed takes effect on open connections immediately: the web server tells the realtime gateway (`/revoke`) to drop that person's subscriptions, and leaving a team also clears their private-channel memberships.
 - Profile (`/profile`, from your name in the sidebar): change your display name; upload a profile picture (PNG/JPEG/GIF/WebP up to 2 MB, checked by content) shown next to messages and in the sidebar, visible only to people who share a team with you; change your email (a confirmation link goes to the new address and the email changes when it's opened; needs SMTP); change your password (current password required, option to sign out other devices).
+- Formatting: messages support **bold**, _italic_ (or *italic*), ~~strikethrough~~, `code`, fenced code blocks, `>` quotes, and `-` / `1.` lists. Parsing is done by a small parser in `lib/format.ts` that produces a tree rendered by React, so no HTML from messages reaches the page. `snake_case` and `2*3` stay as typed. Notifications show the text without formatting marks.
+- Search: the sidebar search box (and `/t/<slug>/search`) finds messages containing every word typed, as word prefixes ("deplo" finds "deploy"), plus messages whose attached file names contain the words. Results come only from channels the person can read, newest first (50 at most), optionally limited to one channel. It uses a generated `tsvector` column with the `simple` configuration (no English-only stemming) and a GIN index. Opening a result shows the channel around that message (`?m=<id>`), highlighted; a reply opens in its thread. When newer messages aren't loaded yet, the list offers "Load newer messages" and "Jump to latest" instead of showing a gap.
+- Online status: a green dot shows who has Huddle open, on message avatars, direct messages in the sidebar, the DM header, channel member lists and "New conversation". The realtime gateway counts a person as online while any of their tabs is connected (with a 5-second grace period so reloads don't flicker) and sends changes on `presence:<teamId>`, only to members of that team.
+- Channel settings: the gear button in a channel header (for the channel creator and team owners/admins) renames the channel, sets its topic (shown under the name, with inline formatting), and archives or unarchives it. Names stay unique in the team.
 - Two-factor authentication: authenticator-app codes (TOTP) set up with a QR code, plus 10 single-use backup codes. A code must be confirmed before it turns on; turning it off or making new backup codes needs the password. Sign-in then asks for a code, with an option to trust the device for 30 days. Better Auth limits two-factor requests to 3 per 10 seconds and locks two-factor sign-in after 10 wrong codes.
