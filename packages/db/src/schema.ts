@@ -1,7 +1,8 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -13,6 +14,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+
+/** Postgres full-text search vector. */
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -218,10 +222,16 @@ export const messages = pgTable(
     editedAt: timestamp("edited_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAt(),
+    /**
+     * Search words, kept up to date by Postgres. The "simple" configuration lowercases words
+     * without English-only stemming, so search works the same for any language.
+     */
+    search: tsvector("search").generatedAlwaysAs(sql`to_tsvector('simple', body)`),
   },
   (t) => [
     index("messages_channel_created_idx").on(t.channelId, t.createdAt),
     index("messages_thread_idx").on(t.threadRootId, t.createdAt),
+    index("messages_search_idx").using("gin", t.search),
   ],
 );
 

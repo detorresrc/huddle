@@ -4,14 +4,24 @@ import { canAccessChannel } from "@huddle/db";
 import { ChannelMembers } from "@/components/channel-members";
 import { ChannelOptions } from "@/components/channel-options";
 import { ChatView } from "@/components/chat-view";
+import { StatusDot } from "@/components/presence-provider";
 import { ChannelIcon } from "@/components/icons";
 import { getDmTitle, listAddableMembers, listChannelMembers, listTeamMembers } from "@/lib/channels";
 import { db } from "@/lib/db";
-import { listChannelMessages } from "@/lib/messages";
+import { listChannelMessages, listMessagesAround } from "@/lib/messages";
 import { getChannelInTeam, getMembership, requireUser } from "@/lib/session";
 
-export default async function ChannelPage({ params }: { params: Promise<{ slug: string; channelId: string }> }) {
+export default async function ChannelPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; channelId: string }>;
+  searchParams: Promise<{ m?: string | string[] }>;
+}) {
   const { slug, channelId } = await params;
+  const { m } = await searchParams;
+  // `?m=<message id>` opens the channel at that message (used by search results).
+  const jumpTo = typeof m === "string" && z.uuid().safeParse(m).success ? m : undefined;
   if (!z.uuid().safeParse(channelId).success) notFound();
 
   const user = await requireUser();
@@ -20,7 +30,8 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
   const channel = await getChannelInTeam(membership.team.id, channelId);
   if (!channel || !(await canAccessChannel(db, user.id, channel.id))) notFound();
 
-  const { messages, hasMore } = await listChannelMessages(channel.id);
+  const around = jumpTo ? await listMessagesAround(channel.id, jumpTo) : null;
+  const { messages, hasMore } = around ?? (await listChannelMessages(channel.id));
   const isTeamAdmin = membership.role === "owner" || membership.role === "admin";
   // Channel creators and team owners/admins manage a channel.
   const canManage = channel.createdBy === user.id || isTeamAdmin;
@@ -44,7 +55,12 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
   }
   if (channel.type === "dm") {
     const title = await getDmTitle(channel.id, user.id);
-    label = title;
+    const others = members.filter((m) => m.id !== user.id);
+    label = (
+      <>
+        {!isGroupDm && others.length === 1 && <StatusDot userId={others[0].id} />} {title}
+      </>
+    );
     placeholder = `Message ${title}`;
   }
 
@@ -61,15 +77,16 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
           leaveLabel={isGroupDm ? "Leave conversation" : "Leave channel"}
         />
       )}
-      {channel.type !== "dm" && canManage && <ChannelOptions slug={slug} channelId={channel.id} archived={archived} />}
+      {channel.type !== "dm" && canManage && <ChannelOptions slug={slug} channelId={channel.id} name={channel.name} topic={channel.topic} archived={archived} />}
     </>
   );
 
   return (
     <ChatView
-      key={channel.id}
+      key={`${channel.id}:${around ? jumpTo : ""}`}
       channelId={channel.id}
       channelLabel={label}
+      topic={channel.type === "dm" ? null : channel.topic}
       composerPlaceholder={placeholder}
       headerExtra={headerExtra}
       mentionCandidates={mentionable}
@@ -78,6 +95,9 @@ export default async function ChannelPage({ params }: { params: Promise<{ slug: 
       currentUser={{ id: user.id, name: user.name }}
       initialMessages={messages}
       initialHasMore={hasMore}
+      initialHasNewer={around?.hasNewer ?? false}
+      highlightId={around ? jumpTo : undefined}
+      initialThreadRootId={around?.threadRootId ?? null}
     />
   );
 }

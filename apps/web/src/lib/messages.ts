@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, exists, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { messages, reactions, user } from "@huddle/db";
 import type { FileDTO, MessageDTO, ReactionSummary } from "@huddle/shared/events";
@@ -127,6 +127,69 @@ export async function listChannelMessages(channelId: string, beforeId?: string) 
   const hasMore = rows.length > PAGE_SIZE;
   const page = rows.slice(0, PAGE_SIZE).reverse();
   return { messages: await toDTOs(page), hasMore };
+}
+
+/** Top-level messages posted after `afterId`, oldest first. `hasNewer` means more follow. */
+export async function listNewerMessages(channelId: string, afterId: string) {
+  const rows = await db
+    .select(columns)
+    .from(messages)
+    .innerJoin(user, eq(user.id, messages.authorId))
+    .where(
+      and(
+        eq(messages.channelId, channelId),
+        isNull(messages.threadRootId),
+        visible(),
+        gt(messages.createdAt, sql`(select created_at from messages where id = ${afterId} and channel_id = ${channelId})`),
+      ),
+    )
+    .orderBy(asc(messages.createdAt))
+    .limit(PAGE_SIZE + 1);
+  return { messages: await toDTOs(rows.slice(0, PAGE_SIZE)), hasNewer: rows.length > PAGE_SIZE };
+}
+
+/**
+ * The page of top-level messages around one message, for opening a search result.
+ * A thread reply is shown through its root, with the thread open.
+ * Returns null when the message isn't in the channel or was deleted.
+ */
+export async function listMessagesAround(channelId: string, messageId: string) {
+  const [target] = await db
+    .select({ id: messages.id, threadRootId: messages.threadRootId })
+    .from(messages)
+    .where(and(eq(messages.id, messageId), eq(messages.channelId, channelId), isNull(messages.deletedAt)))
+    .limit(1);
+  if (!target) return null;
+  const anchorId = target.threadRootId ?? target.id;
+  const anchorTime = sql`(select created_at from messages where id = ${anchorId} and channel_id = ${channelId})`;
+  const base = [eq(messages.channelId, channelId), isNull(messages.threadRootId), visible()];
+  const half = Math.floor(PAGE_SIZE / 2);
+
+  const [older, newer] = await Promise.all([
+    db
+      .select(columns)
+      .from(messages)
+      .innerJoin(user, eq(user.id, messages.authorId))
+      .where(and(...base, lte(messages.createdAt, anchorTime)))
+      .orderBy(desc(messages.createdAt))
+      .limit(half + 1),
+    db
+      .select(columns)
+      .from(messages)
+      .innerJoin(user, eq(user.id, messages.authorId))
+      .where(and(...base, gt(messages.createdAt, anchorTime)))
+      .orderBy(asc(messages.createdAt))
+      .limit(half + 1),
+  ]);
+  if (!older.some((r) => r.id === anchorId)) return null; // the root is gone
+
+  const rows = [...older.slice(0, half).reverse(), ...newer.slice(0, half)];
+  return {
+    messages: await toDTOs(rows),
+    hasMore: older.length > half,
+    hasNewer: newer.length > half,
+    threadRootId: target.threadRootId,
+  };
 }
 
 /** The root message and all its replies, oldest first. */
