@@ -29,12 +29,17 @@ export async function publish(topic: string | string[], event: ChannelEvent) {
 
 /** Stops a user's open sockets from receiving these channels' events (after leaving or being removed). */
 export async function revokeChannels(userId: string, channelIds: string[]) {
-  if (channelIds.length === 0) return;
+  return revokeTopics(userId, channelIds.map((id) => `channel:${id}`));
+}
+
+/** Drops a user's live subscriptions to these topics. */
+export async function revokeTopics(userId: string, topics: string[]) {
+  if (topics.length === 0) return;
   try {
     const res = await fetch(`${INTERNAL_URL}/revoke`, {
       method: "POST",
       headers: { authorization: `Bearer ${realtimeSecret()}`, "content-type": "application/json" },
-      body: JSON.stringify({ userId, topics: channelIds.map((id) => `channel:${id}`) }),
+      body: JSON.stringify({ userId, topics }),
       signal: AbortSignal.timeout(2000),
     });
     if (!res.ok) console.error("realtime revoke failed", res.status);

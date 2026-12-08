@@ -39,6 +39,10 @@ export function MobileShell({
       <aside
         id="team-sidebar"
         aria-label="Team sidebar"
+        // Any link closes the drawer, including the page you're already on (no route change then).
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("a")) setOpenOn(null);
+        }}
         className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col gap-4 overflow-y-auto border-r border-black/10 bg-background p-4 transition-[transform,visibility] duration-200 dark:border-white/15 md:static md:z-auto md:w-64 md:max-w-none md:translate-x-0 md:visible ${
           open ? "translate-x-0 shadow-xl" : "invisible -translate-x-full"
         }`}

@@ -50,7 +50,11 @@ export type ChannelEvent =
       mention: boolean;
     }
   /** Sent on `user:<id>`: the activity feed changed; `unread` is the new unread count. */
-  | { type: "notification.created"; unread: number };
+  | { type: "notification.created"; unread: number }
+  /** Sent on `presence:<teamId>` right after subscribing: who in the team is online now. */
+  | { type: "presence.snapshot"; online: string[] }
+  /** Sent on `presence:<teamId>`: someone came online or went offline. */
+  | { type: "presence.changed"; userId: string; online: boolean };
 
 /** Messages sent from the browser to the gateway. */
 export type ClientMessage =
@@ -66,6 +70,7 @@ export interface ServerFrame {
 
 export const channelTopic = (channelId: string) => `channel:${channelId}`;
 export const userTopic = (userId: string) => `user:${userId}`;
+export const presenceTopic = (teamId: string) => `presence:${teamId}`;
 
 export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
 export const MAX_MESSAGE_LENGTH = 4000;
