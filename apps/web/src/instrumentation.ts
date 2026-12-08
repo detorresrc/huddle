@@ -7,12 +7,26 @@ export async function register() {
   const { runReminders } = await import("./lib/reminders");
   const { runMentionEmails } = await import("./lib/mention-emails");
 
+  const { recordError } = await import("./lib/error-log");
+
   const tick = () => {
-    runReminders().catch((err) => console.error("reminder loop error", err));
-    runMentionEmails().catch((err) => console.error("mention email loop error", err));
+    runReminders().catch((err) => recordError(err, "reminder loop"));
+    runMentionEmails().catch((err) => recordError(err, "mention email loop"));
   };
   // First check shortly after boot, then every 30 seconds. Claiming is atomic in the database,
   // so running several app instances will not send duplicates.
   setTimeout(tick, 5_000);
   setInterval(tick, 30_000).unref();
+}
+
+/** Called by Next.js for errors thrown while rendering pages, in route handlers and in server actions. */
+export async function onRequestError(
+  error: unknown,
+  request: { path: string; method: string },
+  context: { routePath: string; routeType: string },
+) {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { recordError } = await import("./lib/error-log");
+  // The path can carry ids and query strings; the route pattern is enough to find the code.
+  recordError(error, `${request.method} ${context.routePath}`, { routeType: context.routeType });
 }
