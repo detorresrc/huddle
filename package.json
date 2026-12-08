@@ -11,7 +11,7 @@
     "db:generate": "npm run generate -w @huddle/db",
     "db:migrate": "npm run migrate -w @huddle/db",
     "lint": "npm run lint -w @huddle/web",
-    "typecheck": "tsc --noEmit -p apps/web && tsc --noEmit -p apps/realtime",
+    "typecheck": "npm run typegen -w @huddle/web && tsc --noEmit -p apps/web && tsc --noEmit -p apps/realtime",
     "test": "vitest --run",
     "test:e2e": "playwright test -c e2e/playwright.config.ts"
   },
