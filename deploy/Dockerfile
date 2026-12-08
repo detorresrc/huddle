@@ -38,8 +38,11 @@ EXPOSE 3000
 CMD ["node", "apps/web/server.js"]
 
 # ---------------------------------------------------------------- realtime
+# Runtime-only installs skip package install scripts. None are needed (esbuild, used by tsx, works
+# without its optional post-install check), and drizzle-kit's old esbuild copy would otherwise
+# fail its version check against the newer binary that tsx brings.
 FROM manifests AS realtime-deps
-RUN npm ci --omit=dev -w @huddle/realtime
+RUN npm ci --omit=dev --ignore-scripts -w @huddle/realtime
 
 FROM node:22-slim AS realtime
 ENV NODE_ENV=production
@@ -55,7 +58,7 @@ CMD ["node_modules/.bin/tsx", "apps/realtime/src/index.ts"]
 
 # ---------------------------------------------------------------- migrate (one-shot)
 FROM manifests AS migrate-deps
-RUN npm ci --omit=dev -w @huddle/db
+RUN npm ci --omit=dev --ignore-scripts -w @huddle/db
 
 FROM node:22-slim AS migrate
 ENV NODE_ENV=production
