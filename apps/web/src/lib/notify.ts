@@ -133,7 +133,13 @@ export async function notifyNewMessage(message: MessageDTO) {
       pushJobs.push(sendPush([replyTarget], { title: `${message.authorName} replied to your message`, body: text, url, tag: channel.id }));
     }
     if (channel.type === "dm") {
-      const others = audience.filter((id) => !mentioned.has(id));
+      // A muted conversation still notifies about mentions (above), not every message.
+      const mutedRows = await db
+        .select({ id: channelMembers.userId })
+        .from(channelMembers)
+        .where(and(eq(channelMembers.channelId, channel.id), eq(channelMembers.muted, true)));
+      const muted = new Set(mutedRows.map((r) => r.id));
+      const others = audience.filter((id) => !mentioned.has(id) && !muted.has(id));
       pushJobs.push(sendPush(others, { title: message.authorName, body: text, url, tag: channel.id }));
     }
     await Promise.all(pushJobs);

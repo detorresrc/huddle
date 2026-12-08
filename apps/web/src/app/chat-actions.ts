@@ -1,14 +1,15 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { canAccessChannel, messages, pinnedMessages, reactions, savedMessages } from "@huddle/db";
-import { channelTopic, MAX_PINS_PER_CHANNEL, MAX_SAVED_PER_USER, REACTION_EMOJIS, userTopic, type ReactionSummary } from "@huddle/shared/events";
+import { canAccessChannel, channelMembers, messages, pinnedMessages, reactions, savedMessages } from "@huddle/db";
+import { REACTION_EMOJI_SET } from "@huddle/shared/emoji";
+import { channelTopic, MAX_PINS_PER_CHANNEL, MAX_SAVED_PER_USER, userTopic, type ReactionSummary } from "@huddle/shared/events";
 import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { getMessageDTO, getReactions, listChannelMessages, listNewerMessages, listThread } from "@/lib/messages";
 import { countPinned, countSaved, listPinned } from "@/lib/pins";
-import { deleteMessageById, editMessageBody } from "@/lib/message-edits";
+import { deleteMessageById, editMessageBody, messageHistory } from "@/lib/message-edits";
 import { notifyReaction } from "@/lib/notify";
 import { postMessage, type PostResult } from "@/lib/post-message";
 import { publish } from "@/lib/realtime";
@@ -43,7 +44,7 @@ export async function toggleReaction(
   const user = await requireUser();
   await assertAccess(user.id, channelId);
   if (!uuid.safeParse(messageId).success) return { error: "Not found" };
-  if (!(REACTION_EMOJIS as readonly string[]).includes(emoji)) return { error: "Unsupported emoji" };
+  if (!REACTION_EMOJI_SET.has(emoji)) return { error: "Unsupported emoji" };
   if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
 
   const [msg] = await db
@@ -164,4 +165,33 @@ export async function toggleSaved(channelId: string, messageId: string): Promise
   const saved = removed.length === 0;
   await publish(userTopic(user.id), { type: "saved.changed", messageId, saved });
   return { saved };
+}
+
+/** Earlier versions of an edited message, for anyone who can read the channel. */
+export async function loadMessageHistory(channelId: string, messageId: string) {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  if (!uuid.safeParse(messageId).success) return null;
+  return messageHistory(channelId, messageId);
+}
+
+/**
+ * Mutes or unmutes a channel for the current user. A muted channel shows no unread count and
+ * sends no push notifications for ordinary messages; mentions and replies to you still notify.
+ */
+export async function setChannelMuted(channelId: string, muted: boolean) {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  await db
+    .insert(channelMembers)
+    // A first row for a public channel keeps the unread position the person already had.
+    .values({
+      channelId,
+      userId: user.id,
+      muted,
+      lastReadAt: sql`coalesce((select tm.joined_at from team_members tm join channels c on c.team_id = tm.team_id where c.id = ${channelId} and tm.user_id = ${user.id}), now())`,
+    })
+    .onConflictDoUpdate({ target: [channelMembers.channelId, channelMembers.userId], set: { muted } });
+  await publish(userTopic(user.id), { type: "channels.changed" });
+  return { muted };
 }
