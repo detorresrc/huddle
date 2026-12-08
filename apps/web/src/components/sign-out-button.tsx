@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { clearAllDrafts } from "@/lib/drafts";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -10,6 +11,7 @@ export function SignOutButton() {
       className="text-sm underline opacity-70 hover:opacity-100"
       onClick={async () => {
         await authClient.signOut();
+        clearAllDrafts();
         router.push("/login");
         router.refresh();
       }}

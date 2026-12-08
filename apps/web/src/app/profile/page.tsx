@@ -4,11 +4,13 @@ import { user as userTable, userPreferences } from "@huddle/db";
 import { EmailForm } from "@/components/profile/email-form";
 import { NameForm } from "@/components/profile/name-form";
 import { NotificationForm } from "@/components/profile/notification-form";
+import { QuietHoursForm } from "@/components/profile/quiet-hours-form";
 import { PasswordForm } from "@/components/profile/password-form";
 import { ProfilePicture } from "@/components/profile/profile-picture";
 import { TwoFactorSettings } from "@/components/profile/two-factor-settings";
 import { db } from "@/lib/db";
 import { emailConfigured } from "@/lib/mailer";
+import { formatClock } from "@/lib/quiet";
 import { requireUser } from "@/lib/session";
 
 const EMAIL_NOTICES: Record<string, string> = {
@@ -33,7 +35,12 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     .where(eq(userTable.id, me.id))
     .limit(1);
   const [prefs] = await db
-    .select({ emailMentions: userPreferences.emailMentions })
+    .select({
+      emailMentions: userPreferences.emailMentions,
+      quietStart: userPreferences.quietStart,
+      quietEnd: userPreferences.quietEnd,
+      timeZone: userPreferences.timeZone,
+    })
     .from(userPreferences)
     .where(eq(userPreferences.userId, me.id))
     .limit(1);
@@ -61,6 +68,13 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       </Section>
       <Section title="Email notifications">
         <NotificationForm emailMentions={prefs?.emailMentions ?? true} emailEnabled={emailConfigured()} />
+      </Section>
+      <Section title="Quiet hours">
+        <QuietHoursForm
+          start={prefs?.quietStart != null ? formatClock(prefs.quietStart) : null}
+          end={prefs?.quietEnd != null ? formatClock(prefs.quietEnd) : null}
+          timeZone={prefs?.timeZone ?? null}
+        />
       </Section>
       <Section title="Password">
         <PasswordForm />

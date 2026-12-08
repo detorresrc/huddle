@@ -4,12 +4,13 @@ import { canAccessChannel } from "@huddle/db";
 import { ChannelMembers } from "@/components/channel-members";
 import { ChannelOptions } from "@/components/channel-options";
 import { ChatView } from "@/components/chat-view";
-import { StatusDot } from "@/components/presence-provider";
+import { StatusBadge, StatusDot } from "@/components/presence-provider";
 import { ChannelIcon } from "@/components/icons";
 import { getDmTitle, listAddableMembers, listChannelMembers, listTeamMembers } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { listChannelMessages, listMessagesAround } from "@/lib/messages";
 import { savedIdsInChannel } from "@/lib/pins";
+import { channelReadState } from "@/lib/unread";
 import { getChannelInTeam, getMembership, requireUser } from "@/lib/session";
 
 export default async function ChannelPage({
@@ -33,7 +34,7 @@ export default async function ChannelPage({
 
   const around = jumpTo ? await listMessagesAround(channel.id, jumpTo) : null;
   const { messages, hasMore } = around ?? (await listChannelMessages(channel.id));
-  const savedIds = await savedIdsInChannel(user.id, channel.id);
+  const [savedIds, readState] = await Promise.all([savedIdsInChannel(user.id, channel.id), channelReadState(channel.id, user.id)]);
   const isTeamAdmin = membership.role === "owner" || membership.role === "admin";
   // Channel creators and team owners/admins manage a channel.
   const canManage = channel.createdBy === user.id || isTeamAdmin;
@@ -61,6 +62,7 @@ export default async function ChannelPage({
     label = (
       <>
         {!isGroupDm && others.length === 1 && <StatusDot userId={others[0].id} />} {title}
+        {!isGroupDm && others.length === 1 && <StatusBadge userId={others[0].id} />}
       </>
     );
     placeholder = `Message ${title}`;
@@ -101,6 +103,8 @@ export default async function ChannelPage({
       highlightId={around ? jumpTo : undefined}
       initialThreadRootId={around?.threadRootId ?? null}
       initialSavedIds={savedIds}
+      unread={around ? null : readState.unread}
+      initialMuted={readState.muted}
     />
   );
 }

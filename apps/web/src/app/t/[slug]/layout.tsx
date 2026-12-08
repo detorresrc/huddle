@@ -8,6 +8,8 @@ import { PushToggle } from "@/components/push-toggle";
 import { MobileShell } from "@/components/mobile-shell";
 import { SearchIcon } from "@/components/icons";
 import { PresenceProvider } from "@/components/presence-provider";
+import { StatusMenu } from "@/components/status-menu";
+import { teamStatuses } from "@/lib/status";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { UnreadProvider } from "@/components/unread-provider";
 import { Avatar } from "@/components/avatar";
@@ -33,13 +35,14 @@ export default async function TeamLayout({
   if (!membership) notFound();
   const { team, role } = membership;
 
-  const [list, archived, dms, people, counts, activity] = await Promise.all([
+  const [list, archived, dms, people, counts, activity, statuses] = await Promise.all([
     listSidebarChannels(team.id, user.id),
     listArchivedChannels(team.id, user.id),
     listDms(team.id, user.id),
     listTeamMembers(team.id),
     getUnreadCounts(team.id, user.id),
     getUnreadActivityCount(user.id),
+    teamStatuses(team.id),
   ]);
 
   const canInvite = role === "owner" || role === "admin";
@@ -47,7 +50,7 @@ export default async function TeamLayout({
   return (
     <RealtimeProvider>
       <SidebarSync userId={user.id} />
-      <PresenceProvider teamId={team.id}>
+      <PresenceProvider teamId={team.id} initialStatuses={statuses}>
       <UnreadProvider userId={user.id} initialCounts={counts} initialActivity={activity}>
     <MobileShell
       teamName={team.name}
@@ -64,9 +67,9 @@ export default async function TeamLayout({
 
         <SidebarNav
           slug={slug}
-          channels={list.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
+          channels={list.map((c) => ({ id: c.id, label: c.name, type: c.type, muted: c.muted }))}
           archived={archived.map((c) => ({ id: c.id, label: c.name, type: c.type }))}
-          dms={dms.map((d) => ({ id: d.id, label: d.partnerName, type: d.isGroup ? "group" : undefined, userId: d.partnerId ?? undefined }))}
+          dms={dms.map((d) => ({ id: d.id, label: d.partnerName, type: d.isGroup ? "group" : undefined, userId: d.partnerId ?? undefined, muted: d.muted }))}
         />
 
         <DmStarter slug={slug} people={people.filter((p) => p.id !== user.id)} />
@@ -84,6 +87,7 @@ export default async function TeamLayout({
         )}
 
         <PushToggle />
+        <StatusMenu userId={user.id} />
         <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs dark:border-white/15">
           <Link href="/profile" className="flex min-w-0 items-center gap-2 hover:underline" title="Your profile">
             <Avatar name={user.name} image={user.image} size={24} />

@@ -3,8 +3,10 @@
 import { useRef, useState } from "react";
 import { INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
 import { formatSize } from "@/lib/upload";
+import { EditedLabel } from "./edit-history";
+import { EmojiPicker } from "./emoji-picker";
 import { FormattedBody } from "./formatted-body";
-import { AvatarWithPresence } from "./presence-provider";
+import { AvatarWithPresence, StatusBadge } from "./presence-provider";
 import { BookmarkIcon, FileIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
 
 function formatTime(iso: string) {
@@ -44,6 +46,9 @@ export function MessageItem({
   onToggleSave?: (message: MessageDTO) => void;
 }) {
   const [picker, setPicker] = useState(false);
+  // The full emoji picker, opened from "More emoji" and anchored to the reaction button.
+  const [fullPicker, setFullPicker] = useState<HTMLElement | null>(null);
+  const reactButtonRef = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [editError, setEditError] = useState<string>();
@@ -103,11 +108,10 @@ export function MessageItem({
       )}
       <div className="flex items-baseline gap-2">
         <span className="font-medium">{message.authorName}</span>
+        <StatusBadge userId={message.authorId} className="self-center" />
         <time className="text-xs opacity-50" dateTime={message.createdAt} suppressHydrationWarning>{formatTime(message.createdAt)}</time>
         {message.editedAt && (
-          <span className="text-xs opacity-50" title={`Edited ${new Date(message.editedAt).toLocaleString()}`} suppressHydrationWarning>
-            (edited)
-          </span>
+          <EditedLabel channelId={message.channelId} messageId={message.id} editedAt={message.editedAt} />
         )}
         {saved && (
           <span className="self-center text-blue-600" title="Saved">
@@ -201,7 +205,7 @@ export function MessageItem({
       </div>
 
       {(!readOnly || onToggleSave) && <div className="absolute -top-3 right-3 hidden gap-1 rounded-md border border-black/10 bg-background px-1 py-0.5 text-sm shadow-sm group-hover:flex group-focus-within:flex dark:border-white/20">
-        {!readOnly && <button aria-label="Add reaction" onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>}
+        {!readOnly && <button ref={reactButtonRef} aria-label="Add reaction" aria-expanded={picker} onClick={() => setPicker((p) => !p)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><SmileIcon /></button>}
         {onOpenThread && !readOnly && (
           <button aria-label="Reply in thread" onClick={() => onOpenThread(message)} className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"><ReplyIcon /></button>
         )}
@@ -248,7 +252,21 @@ export function MessageItem({
               {emoji}
             </button>
           ))}
+          <button
+            aria-label="More emoji"
+            title="More emoji"
+            className="rounded px-1.5 text-sm opacity-70 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10"
+            onClick={() => {
+              setPicker(false);
+              setFullPicker(reactButtonRef.current);
+            }}
+          >
+            +
+          </button>
         </div>
+      )}
+      {fullPicker && (
+        <EmojiPicker anchor={fullPicker} label="Add a reaction" onPick={(e) => onReact(message.id, e)} onClose={() => setFullPicker(null)} />
       )}
     </li>
   );
