@@ -13,9 +13,16 @@ import { deleteMessageById, editMessageBody, messageHistory } from "@/lib/messag
 import { notifyReaction } from "@/lib/notify";
 import { postMessage, type PostResult } from "@/lib/post-message";
 import { publish } from "@/lib/realtime";
+import { hit, tooFast, type LimitName } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 
 const uuid = z.uuid();
+
+/** An error message when the person is over a limit, else undefined. */
+function limited(name: LimitName, userId: string, what: string) {
+  const r = hit(name, userId);
+  return r.ok ? undefined : tooFast(what, r.retryAfterMs);
+}
 
 async function assertAccess(userId: string, channelId: string) {
   if (!uuid.safeParse(channelId).success || !(await canAccessChannel(db, userId, channelId))) {
@@ -31,6 +38,8 @@ export async function sendMessage(
 ): Promise<PostResult> {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
+  const slow = limited("message", user.id, "sending messages");
+  if (slow) return { error: slow };
   if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   if (!fileIds.every((id) => uuid.safeParse(id).success)) return { error: "Invalid attachment" };
   return postMessage(user.id, channelId, body, threadRootId, fileIds);
@@ -43,6 +52,8 @@ export async function toggleReaction(
 ): Promise<{ reactions?: ReactionSummary; error?: string }> {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
+  const slow = limited("reaction", user.id, "reacting");
+  if (slow) return { error: slow };
   if (!uuid.safeParse(messageId).success) return { error: "Not found" };
   if (!REACTION_EMOJI_SET.has(emoji)) return { error: "Unsupported emoji" };
   if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
@@ -71,6 +82,8 @@ export async function toggleReaction(
 export async function editMessage(channelId: string, messageId: string, body: string) {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
+  const slow = limited("edit", user.id, "editing messages");
+  if (slow) return { error: slow };
   if (!uuid.safeParse(messageId).success) return { error: "This message no longer exists" };
   if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   return editMessageBody(user.id, channelId, messageId, String(body));
@@ -79,6 +92,8 @@ export async function editMessage(channelId: string, messageId: string, body: st
 export async function deleteMessage(channelId: string, messageId: string) {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
+  const slow = limited("edit", user.id, "deleting messages");
+  if (slow) return { error: slow };
   if (!uuid.safeParse(messageId).success) return { error: "This message no longer exists" };
   if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   return deleteMessageById(user.id, channelId, messageId);
@@ -125,6 +140,8 @@ async function liveMessageIn(channelId: string, messageId: string) {
 export async function togglePin(channelId: string, messageId: string): Promise<{ pinned?: boolean; error?: string }> {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
+  const slow = limited("reaction", user.id, "pinning messages");
+  if (slow) return { error: slow };
   if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   if (!(await liveMessageIn(channelId, messageId))) return { error: "This message no longer exists" };
 
@@ -150,6 +167,8 @@ export async function loadPinned(channelId: string) {
 export async function toggleSaved(channelId: string, messageId: string): Promise<{ saved?: boolean; error?: string }> {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
+  const slow = limited("reaction", user.id, "saving messages");
+  if (slow) return { error: slow };
   if (!(await liveMessageIn(channelId, messageId))) return { error: "This message no longer exists" };
 
   const removed = await db

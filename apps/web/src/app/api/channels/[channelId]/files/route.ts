@@ -5,6 +5,7 @@ import { canAccessChannel, files } from "@huddle/db";
 import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { cleanupOrphans, sanitizeFileName, sniffImageType, toFileDTO } from "@/lib/files";
+import { hit, tooFast } from "@/lib/rate-limit";
 import { getSession } from "@/lib/session";
 import { maxUploadBytes, readHead, removeFile, saveStream, TooLargeError } from "@/lib/storage";
 
@@ -24,6 +25,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
   }
 
   if (await isArchived(channelId)) return Response.json({ error: ARCHIVED_ERROR }, { status: 409 });
+
+  const allowed = hit("upload", session.user.id);
+  if (!allowed.ok) {
+    return Response.json(
+      { error: tooFast("uploading files", allowed.retryAfterMs) },
+      { status: 429, headers: { "retry-after": String(Math.ceil(allowed.retryAfterMs / 1000)) } },
+    );
+  }
 
   const max = maxUploadBytes();
   const declared = Number(req.headers.get("content-length") ?? 0);

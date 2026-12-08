@@ -7,6 +7,7 @@ import { listArchivedChannels, listDms, listSidebarChannels } from "@/lib/channe
 import { toPlainText } from "@/lib/format";
 import { searchMessages, SEARCH_LIMIT } from "@/lib/search";
 import { highlightParts, MAX_QUERY_LENGTH, searchTerms, snippet } from "@/lib/search-query";
+import { hit, tooFast } from "@/lib/rate-limit";
 import { getMembership, requireUser } from "@/lib/session";
 
 function Highlighted({ text, terms }: { text: string; terms: string[] }) {
@@ -49,7 +50,9 @@ export default async function SearchPage({
   const dmNames = new Map(dms.map((d) => [d.id, d.partnerName]));
 
   const terms = searchTerms(q);
-  const { hits, limited } = terms.length ? await searchMessages(teamId, user.id, q, scope) : { hits: [], limited: false };
+  const allowed = terms.length ? hit("search", user.id) : { ok: true as const };
+  const { hits, limited } =
+    terms.length && allowed.ok ? await searchMessages(teamId, user.id, q, scope) : { hits: [], limited: false };
 
   return (
     <>
@@ -79,7 +82,9 @@ export default async function SearchPage({
           </div>
         </form>
 
-        {!q ? (
+        {!allowed.ok ? (
+          <p role="alert" className="p-6 text-center text-sm">{tooFast("searching", allowed.retryAfterMs)}</p>
+        ) : !q ? (
           <p className="p-6 text-center text-sm opacity-60">Find messages by words they contain, or files by name.</p>
         ) : terms.length === 0 ? (
           <p className="p-6 text-center text-sm opacity-60">Type a word to search for.</p>
