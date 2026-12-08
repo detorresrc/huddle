@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BellIcon, CalendarIcon, ChannelIcon, UsersIcon } from "./icons";
+import { BellIcon, BookmarkIcon, CalendarIcon, ChannelIcon, UsersIcon } from "./icons";
 import { StatusDot } from "./presence-provider";
 import { useUnread } from "./unread-provider";
 
@@ -76,6 +76,14 @@ export function SidebarNav({
       >
         <CalendarIcon size={14} />
         <span>Calendar</span>
+      </Link>
+      <Link
+        href={`/t/${slug}/saved`}
+        aria-current={pathname.endsWith("/saved") ? "page" : undefined}
+        className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.endsWith("/saved") ? "bg-black/10 dark:bg-white/15" : ""}`}
+      >
+        <BookmarkIcon size={14} />
+        <span>Saved</span>
       </Link>
       <h3 className="pt-3 text-xs font-medium uppercase tracking-wide opacity-60">Channels</h3>
       {channels.map(row)}

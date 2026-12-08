@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { messages, reactions, user } from "@huddle/db";
+import { messages, pinnedMessages, reactions, user } from "@huddle/db";
 import type { FileDTO, MessageDTO, ReactionSummary } from "@huddle/shared/events";
 import { filesForMessages, toFileDTO } from "./files";
 import { db } from "./db";
@@ -37,6 +37,18 @@ async function reactionsFor(ids: string[]): Promise<Map<string, ReactionSummary>
   return map;
 }
 
+async function pinsFor(ids: string[]): Promise<Map<string, NonNullable<MessageDTO["pin"]>>> {
+  const map = new Map<string, NonNullable<MessageDTO["pin"]>>();
+  if (ids.length === 0) return map;
+  const rows = await db
+    .select({ messageId: pinnedMessages.messageId, at: pinnedMessages.pinnedAt, byName: user.name })
+    .from(pinnedMessages)
+    .leftJoin(user, eq(user.id, pinnedMessages.pinnedBy))
+    .where(inArray(pinnedMessages.messageId, ids));
+  for (const r of rows) map.set(r.messageId, { byName: r.byName, at: r.at.toISOString() });
+  return map;
+}
+
 async function replyCounts(ids: string[]): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   if (ids.length === 0) return map;
@@ -51,7 +63,7 @@ async function replyCounts(ids: string[]): Promise<Map<string, number>> {
 
 async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
   const ids = rows.map((r) => r.id);
-  const [rx, counts, fileRows] = await Promise.all([reactionsFor(ids), replyCounts(ids), filesForMessages(ids)]);
+  const [rx, counts, fileRows, pins] = await Promise.all([reactionsFor(ids), replyCounts(ids), filesForMessages(ids), pinsFor(ids)]);
   const filesByMessage = new Map<string, FileDTO[]>();
   for (const f of fileRows) {
     if (!f.messageId) continue;
@@ -74,6 +86,7 @@ async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
     files: r.deletedAt ? [] : (filesByMessage.get(r.id) ?? []),
     editedAt: r.editedAt ? r.editedAt.toISOString() : null,
     deleted: !!r.deletedAt,
+    pin: r.deletedAt ? null : (pins.get(r.id) ?? null),
     ...(r.deletedAt ? { body: "" } : {}),
   }));
 }

@@ -28,6 +28,8 @@ export interface MessageDTO {
   editedAt: string | null;
   /** A deleted message kept only as a placeholder because it still has thread replies. */
   deleted: boolean;
+  /** Set when the message is pinned to its channel. `byName` is null if that account was deleted. */
+  pin: { byName: string | null; at: string } | null;
 }
 
 export type ChannelEvent =
@@ -54,7 +56,9 @@ export type ChannelEvent =
   /** Sent on `presence:<teamId>` right after subscribing: who in the team is online now. */
   | { type: "presence.snapshot"; online: string[] }
   /** Sent on `presence:<teamId>`: someone came online or went offline. */
-  | { type: "presence.changed"; userId: string; online: boolean };
+  | { type: "presence.changed"; userId: string; online: boolean }
+  /** Sent on `user:<id>`: the user saved or unsaved a message (keeps their other tabs in sync). */
+  | { type: "saved.changed"; messageId: string; saved: boolean };
 
 /** Messages sent from the browser to the gateway. */
 export type ClientMessage =
@@ -75,5 +79,7 @@ export const presenceTopic = (teamId: string) => `presence:${teamId}`;
 export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
 export const MAX_MESSAGE_LENGTH = 4000;
 export const MAX_ATTACHMENTS = 10;
+export const MAX_PINS_PER_CHANNEL = 50;
+export const MAX_SAVED_PER_USER = 500;
 /** Image types shown inline. Everything else downloads as an attachment. */
 export const INLINE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;

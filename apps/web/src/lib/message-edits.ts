@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { channels, files, messages, notifications, reactions, teamMembers } from "@huddle/db";
+import { channels, files, messages, notifications, pinnedMessages, reactions, savedMessages, teamMembers } from "@huddle/db";
 import { channelTopic, MAX_MESSAGE_LENGTH, type MessageDTO } from "@huddle/shared/events";
 import { db } from "./db";
 import { getMessageDTO } from "./messages";
@@ -72,6 +72,8 @@ export async function deleteMessageById(userId: string, channelId: string, messa
   const removedFiles = await db.transaction(async (tx) => {
     await tx.update(messages).set({ deletedAt: new Date(), body: "" }).where(eq(messages.id, messageId));
     await tx.delete(reactions).where(eq(reactions.messageId, messageId));
+    await tx.delete(pinnedMessages).where(eq(pinnedMessages.messageId, messageId));
+    await tx.delete(savedMessages).where(eq(savedMessages.messageId, messageId));
     await tx.delete(notifications).where(sql`${notifications.data}->>'messageId' = ${messageId}`);
     return tx.delete(files).where(eq(files.messageId, messageId)).returning({ storageKey: files.storageKey });
   });

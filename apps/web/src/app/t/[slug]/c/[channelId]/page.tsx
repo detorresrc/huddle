@@ -9,6 +9,7 @@ import { ChannelIcon } from "@/components/icons";
 import { getDmTitle, listAddableMembers, listChannelMembers, listTeamMembers } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { listChannelMessages, listMessagesAround } from "@/lib/messages";
+import { savedIdsInChannel } from "@/lib/pins";
 import { getChannelInTeam, getMembership, requireUser } from "@/lib/session";
 
 export default async function ChannelPage({
@@ -32,6 +33,7 @@ export default async function ChannelPage({
 
   const around = jumpTo ? await listMessagesAround(channel.id, jumpTo) : null;
   const { messages, hasMore } = around ?? (await listChannelMessages(channel.id));
+  const savedIds = await savedIdsInChannel(user.id, channel.id);
   const isTeamAdmin = membership.role === "owner" || membership.role === "admin";
   // Channel creators and team owners/admins manage a channel.
   const canManage = channel.createdBy === user.id || isTeamAdmin;
@@ -98,6 +100,7 @@ export default async function ChannelPage({
       initialHasNewer={around?.hasNewer ?? false}
       highlightId={around ? jumpTo : undefined}
       initialThreadRootId={around?.threadRootId ?? null}
+      initialSavedIds={savedIds}
     />
   );
 }
