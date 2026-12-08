@@ -101,6 +101,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the edit history, status and muting release
+
+Adds one migration (edit history table, status and notification settings). Run the normal update. Edits made before the update have no earlier versions to show.
+
 ### Upgrading to the waiting room release
 
 Adds one migration (waiting room setting and table). Run the normal update. Existing meetings keep working as before; turn the waiting room on per meeting with **Edit**.
