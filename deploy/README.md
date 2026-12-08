@@ -59,6 +59,11 @@ alias dc='docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.en
 | `MENTION_EMAIL_DELAY_MINUTES` | no | Minutes a mention stays unread before it's emailed. Default 15. |
 | `MENTION_EMAIL_INTERVAL_MINUTES` | no | Minimum minutes between two mention emails to the same person. Default 60. |
 | `MAX_UPLOAD_MB` | no | Per-file upload limit. Default `25`. |
+| `SIGNUP_MODE` | no | `invite` (default): only people with a team invite link or email invitation can create an account. `open`: anyone who finds the site. The first account on a new server can always be created. |
+| `SIGNUP_ALLOWED_DOMAINS` | no | Addresses at these domains can always sign up, e.g. `yourcompany.com` (comma-separated). |
+| `ADMIN_EMAILS` | no | Server admins (comma-separated): can always sign up, and are the only ones who create teams when `TEAM_CREATION=admins`. |
+| `TEAM_CREATION` | no | `anyone` (default) or `admins`. |
+| `RATE_LIMIT_SCALE` | no | Multiplies the built-in limits on posting, uploads, invitations and so on. `2` doubles them, `0` turns them off. Default `1`. |
 | `ALERT_EMAIL` | no | Where the monitor sends alerts (comma-separated). Needs the SMTP settings. Empty: problems are only logged. |
 | `HEARTBEAT_URL` | no | Ping URL for an outside check such as Healthchecks.io; see [Monitoring and alerts](#monitoring-and-alerts). |
 | `DISK_MIN_FREE_PERCENT` | no | Alert when the disk holding uploads or the database has less free space than this. Default `10`. |
@@ -100,6 +105,12 @@ dc up -d --build
 ```
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
+
+### Upgrading to the sign-up, team management and rate limit release
+
+**Sign-ups become invite-only.** After this update, new accounts need a team invite link or an email invitation, or an address listed in `SIGNUP_ALLOWED_DOMAINS` or `ADMIN_EMAILS`. Existing accounts are not affected. To keep open sign-ups, add `SIGNUP_MODE=open` to `deploy/.env` before running `dc up -d --build`.
+
+No database changes. Invite links and email invitations moved from the sidebar to **Members** (the sidebar has an **Invite people** button for owners and admins).
 
 ### Upgrading to the edit history, status and muting release
 

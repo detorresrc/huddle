@@ -76,6 +76,13 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-Huddle <no-reply@${DOMAIN}>}
+      # Who may sign up and create teams. Default: sign-ups need an invite link or email invitation.
+      SIGNUP_MODE: ${SIGNUP_MODE:-invite}
+      SIGNUP_ALLOWED_DOMAINS: ${SIGNUP_ALLOWED_DOMAINS:-}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      TEAM_CREATION: ${TEAM_CREATION:-anyone}
+      # Multiplies the built-in rate limits (0 turns them off). Default 1.
+      RATE_LIMIT_SCALE: ${RATE_LIMIT_SCALE:-1}
       # "You were mentioned" emails: minutes a mention stays unread first, and the minimum gap between emails.
       MENTION_EMAIL_DELAY_MINUTES: ${MENTION_EMAIL_DELAY_MINUTES:-15}
       MENTION_EMAIL_INTERVAL_MINUTES: ${MENTION_EMAIL_INTERVAL_MINUTES:-60}
