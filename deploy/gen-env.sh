@@ -33,5 +33,10 @@ SMTP_SECURE=false
 SMTP_USER=
 SMTP_PASS=
 MAIL_FROM=Huddle <no-reply@$domain>
+
+# Alerts from the monitor container (needs the SMTP settings above). Comma-separate several addresses.
+ALERT_EMAIL=
+# Optional: a Healthchecks.io (or similar) ping URL, so you hear about it if this whole server goes down.
+HEARTBEAT_URL=
 ENV
 echo "Wrote $out"

@@ -59,6 +59,10 @@ alias dc='docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.en
 | `MENTION_EMAIL_DELAY_MINUTES` | no | Minutes a mention stays unread before it's emailed. Default 15. |
 | `MENTION_EMAIL_INTERVAL_MINUTES` | no | Minimum minutes between two mention emails to the same person. Default 60. |
 | `MAX_UPLOAD_MB` | no | Per-file upload limit. Default `25`. |
+| `ALERT_EMAIL` | no | Where the monitor sends alerts (comma-separated). Needs the SMTP settings. Empty: problems are only logged. |
+| `HEARTBEAT_URL` | no | Ping URL for an outside check such as Healthchecks.io; see [Monitoring and alerts](#monitoring-and-alerts). |
+| `DISK_MIN_FREE_PERCENT` | no | Alert when the disk holding uploads or the database has less free space than this. Default `10`. |
+| `ERROR_ALERT_THRESHOLD` | no | Alert when the web app logs this many server errors within 15 minutes. Default `10`. |
 
 After changing `deploy/.env`, apply it with `dc up -d` (no rebuild needed).
 
@@ -97,6 +101,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the monitoring release
+
+Adds the `monitor` container and log size limits; no database changes. Run the normal update, then add `ALERT_EMAIL=you@example.com` (and optionally `HEARTBEAT_URL`) to `deploy/.env`, run `dc up -d`, and send the test alert from [Check that it works](#check-that-it-works). Without `ALERT_EMAIL` the monitor only writes problems to its log.
+
 ### Upgrading to the pins, saved messages and mention emails release
 
 Adds one migration (pinned and saved messages, email preferences). Run the normal update. Mention emails need the SMTP settings from [Email](#email); without them nothing is sent. Mentions from before the update are never emailed. To change the timing, set `MENTION_EMAIL_DELAY_MINUTES` or `MENTION_EMAIL_INTERVAL_MINUTES` in `deploy/.env` (see [Settings](#settings-deployenv)).
@@ -127,6 +135,33 @@ After a deploy or update:
 1. Sign in, open a channel, and send a message from two browsers: it should appear in the other one without reloading. A yellow "Connecting…" banner that never goes away means the WebSocket at `wss://DOMAIN/ws` isn't getting through.
 2. Start a meeting and join from a second device. You should see and hear each other. As the organizer, open **Host controls** and try **Mute** on the other person.
 3. If email is on, request a password reset and accept an emailed team invite.
+4. Open `https://DOMAIN/api/health`. It should show `"status":"ok"`.
+5. If you set `ALERT_EMAIL`, send yourself a test alert: `dc run --rm monitor node_modules/.bin/tsx apps/monitor/src/index.ts --test-email`.
+
+## Monitoring and alerts
+
+The `monitor` container checks every minute:
+
+- the web app and, through it, the database;
+- the realtime gateway and LiveKit;
+- free space on the disk that holds uploads and the database (below `DISK_MIN_FREE_PERCENT`, default 10%);
+- server errors: `ERROR_ALERT_THRESHOLD` (default 10) or more in 15 minutes.
+
+A check must fail twice in a row before you're told, so restarts and short blips don't send email. You get one email when something goes down and one when it's back, with the command to see that service's logs. Set `ALERT_EMAIL` (and SMTP) in `deploy/.env`, run `dc up -d`, then send the test alert above.
+
+The monitor runs on the same server, so it can't tell you when the whole server is down. For that, add an outside check (both of these are free for a few checks):
+
+- **Uptime check:** point a service such as UptimeRobot at `https://DOMAIN/api/health`. It answers 200 when everything works and 503 when the database, gateway or LiveKit is down.
+- **Heartbeat:** create a check at Healthchecks.io and put its ping URL in `HEARTBEAT_URL`. The monitor pings it every minute (and `…/fail` while something is down); Healthchecks emails you if the pings stop.
+
+### Logs
+
+Each container keeps at most 50 MB of logs (five 10 MB files), so logs can't fill the disk. Server errors from the web app are single JSON lines with `"level":"error"`:
+
+```sh
+dc logs --since 1h web | grep '"level":"error"'
+dc logs --since 1h monitor
+```
 
 ## Back up
 
@@ -160,6 +195,9 @@ Files are stored on local disk in the `uploads` volume (limit 25 MB each; set `M
 |---|---|
 | Certificates fail on first start | DNS for `DOMAIN` or `lk.DOMAIN` doesn't point at the server yet, or port 80/443 is blocked. `dc logs caddy`. |
 | Calls connect but there is no audio or video | UDP 7882 and TCP 7881 aren't open in the firewall (check both the server and your cloud provider's firewall). |
+| Alert: "web: no answer" | The web container stopped or is restarting. `dc ps` and `dc logs --since 30m web`. |
+| Alert: "server errors" | Something is failing repeatedly; the email shows the latest error. `dc logs --since 30m web \| grep '"level":"error"'`. |
+| Alert: "disk … % free" | Delete old files or grow the disk. `docker system prune` removes unused images left by updates. |
 | "Host controls" show an error | The web container can't reach LiveKit. `dc logs web` shows `moderation failed`; make sure the `livekit` service is running. |
 | No emails arrive | `dc logs web` shows `email send failed` with the provider's reason (wrong login, unverified sender, blocked port). Check spam folders and the provider's sending log. |
 | Reset or invite links point to the wrong address | `DOMAIN` in `deploy/.env` doesn't match the address people use. Fix it and run `dc up -d`. |

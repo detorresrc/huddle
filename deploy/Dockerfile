@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build from the repo root:  docker build -f deploy/Dockerfile --target <web|realtime|migrate> .
+# Build from the repo root:  docker build -f deploy/Dockerfile --target <web|realtime|migrate|monitor> .
 
 FROM node:22-slim AS base
 WORKDIR /app
@@ -9,6 +9,7 @@ FROM base AS manifests
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/
 COPY apps/realtime/package.json apps/realtime/
+COPY apps/monitor/package.json apps/monitor/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 
@@ -68,3 +69,16 @@ COPY package.json ./
 COPY packages/db packages/db
 USER node
 CMD ["node_modules/.bin/tsx", "packages/db/src/migrate.ts"]
+
+# ---------------------------------------------------------------- monitor
+FROM manifests AS monitor-deps
+RUN npm ci --omit=dev --ignore-scripts -w @huddle/monitor
+
+FROM node:22-slim AS monitor
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=monitor-deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY apps/monitor apps/monitor
+USER node
+CMD ["node_modules/.bin/tsx", "apps/monitor/src/index.ts"]

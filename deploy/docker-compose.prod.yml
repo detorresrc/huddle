@@ -3,6 +3,11 @@
 #   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build
 name: huddle
 
+# Docker keeps each container's log in files of at most 10 MB, five per container, so logs can't fill the disk.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 x-app-env: &app-env
   DATABASE_URL: postgres://huddle:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in deploy/.env}@postgres:5432/huddle
 
@@ -10,6 +15,7 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
@@ -25,6 +31,7 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: huddle
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in deploy/.env}
@@ -40,6 +47,7 @@ services:
   migrate:
     build: { context: .., dockerfile: deploy/Dockerfile, target: migrate }
     restart: "no"
+    logging: *logging
     environment: *app-env
     depends_on:
       postgres: { condition: service_healthy }
@@ -47,6 +55,7 @@ services:
   web:
     build: { context: .., dockerfile: deploy/Dockerfile, target: web }
     restart: unless-stopped
+    logging: *logging
     environment:
       <<: *app-env
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET must be set in deploy/.env}
@@ -78,6 +87,7 @@ services:
   realtime:
     build: { context: .., dockerfile: deploy/Dockerfile, target: realtime }
     restart: unless-stopped
+    logging: *logging
     environment:
       <<: *app-env
       REALTIME_PORT: "4001"
@@ -88,6 +98,7 @@ services:
   livekit:
     image: livekit/livekit-server:latest
     restart: unless-stopped
+    logging: *logging
     command: --config /etc/livekit.yaml
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in deploy/.env}: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in deploy/.env}"
@@ -98,6 +109,37 @@ services:
       - "7881:7881"        # WebRTC over TCP (fallback when UDP is blocked)
       - "7882:7882/udp"    # WebRTC over UDP (single multiplexed port)
     # Signaling (7880) is only reachable through Caddy at lk.${DOMAIN:?DOMAIN must be set in deploy/.env}.
+
+  monitor:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: monitor }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      MONITOR_WEB_URL: http://web:3000
+      MONITOR_REALTIME_URL: http://realtime:4001
+      MONITOR_LIVEKIT_URL: http://livekit:7880
+      # Lets the monitor read the web app's server error counts.
+      REALTIME_INTERNAL_SECRET: ${REALTIME_INTERNAL_SECRET:?REALTIME_INTERNAL_SECRET must be set in deploy/.env}
+      DOMAIN: ${DOMAIN:?DOMAIN must be set in deploy/.env}
+      # Who gets alerts (comma-separated). Empty: problems are only written to the monitor's log.
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-Huddle <no-reply@${DOMAIN}>}
+      MONITOR_DISKS: uploads=/watch/uploads,database=/watch/database
+      DISK_MIN_FREE_PERCENT: ${DISK_MIN_FREE_PERCENT:-10}
+      ERROR_ALERT_THRESHOLD: ${ERROR_ALERT_THRESHOLD:-10}
+      # Optional outside check that this server is alive, e.g. a Healthchecks.io ping URL.
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
+    volumes:
+      # Mounted read-only, only to measure free space on the disks that hold them. The web and
+      # postgres containers start first (depends_on), so they create these volumes with the right owners.
+      - uploads:/watch/uploads:ro
+      - pgdata:/watch/database:ro
+    depends_on: [web, realtime, livekit]
 
 volumes:
   uploads:
