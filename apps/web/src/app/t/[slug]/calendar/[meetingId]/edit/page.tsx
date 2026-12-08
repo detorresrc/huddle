@@ -38,6 +38,7 @@ export default async function EditMeetingPage({ params }: { params: Promise<{ sl
             attendeeIds: attendees.filter((a) => a.id !== user.id).map((a) => a.id),
             recurrence: meeting.recurrence ?? "",
             until: untilDateString(meeting.recurrenceUntil, meeting.timeZone),
+            waitingRoom: meeting.waitingRoom,
           }}
         />
       </div>

@@ -9,6 +9,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const REALTIME_PORT = Number(process.env.E2E_REALTIME_PORT ?? 4101);
 const baseURL = `http://localhost:${PORT}`;
+// Set to a livekit-server binary to run the call tests (CI downloads one); without it they are skipped.
+const LIVEKIT_BIN = process.env.LIVEKIT_SERVER_BIN;
 export const SINK_SMTP_PORT = 2599;
 export const SINK_HTTP_PORT = 2598;
 
@@ -22,7 +24,9 @@ const env = {
   REALTIME_INTERNAL_URL: `http://localhost:${REALTIME_PORT}`,
   // Shorter than production so the "goes offline" test doesn't wait long.
   PRESENCE_GRACE_MS: "1000",
-  LIVEKIT_PUBLIC_URL: "ws://localhost:7880",
+  // 127.0.0.1 rather than localhost: LiveKit is bound to IPv4 only.
+  LIVEKIT_PUBLIC_URL: "ws://127.0.0.1:7880",
+  LIVEKIT_API_URL: "http://127.0.0.1:7880",
   LIVEKIT_API_KEY: "devkey",
   LIVEKIT_API_SECRET: "secret",
   // Mail goes to e2e/smtp-sink.mjs, which the tests read back.
@@ -47,14 +51,28 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "retain-on-failure",
+    // Calls use Chromium's fake camera and microphone, with no permission prompt.
+    launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
     screenshot: "only-on-failure",
   },
   projects: [
     { name: "setup", testMatch: /setup\.ts$/ },
     { name: "desktop", testMatch: /\.spec\.ts$/, testIgnore: /mobile/, dependencies: ["setup"], use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", testMatch: /mobile\.spec\.ts$/, dependencies: ["setup"], use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" } },
+    { name: "mobile", testMatch: /mobile.*\.spec\.ts$/, dependencies: ["setup"], use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" } },
   ],
   webServer: [
+    ...(LIVEKIT_BIN
+      ? [
+          {
+            // Dev mode uses the devkey/secret credentials above.
+            command: `${LIVEKIT_BIN} --dev --bind 127.0.0.1`,
+            url: "http://127.0.0.1:7880",
+            reuseExistingServer: false,
+            stdout: "ignore" as const,
+            stderr: "ignore" as const,
+          },
+        ]
+      : []),
     {
       command: "node e2e/smtp-sink.mjs",
       cwd: "..",

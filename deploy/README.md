@@ -101,6 +101,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the waiting room release
+
+Adds one migration (waiting room setting and table). Run the normal update. Existing meetings keep working as before; turn the waiting room on per meeting with **Edit**.
+
 ### Upgrading to the monitoring release
 
 Adds the `monitor` container and log size limits; no database changes. Run the normal update, then add `ALERT_EMAIL=you@example.com` (and optionally `HEARTBEAT_URL`) to `deploy/.env`, run `dc up -d`, and send the test alert from [Check that it works](#check-that-it-works). Without `ALERT_EMAIL` the monitor only writes problems to its log.

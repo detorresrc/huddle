@@ -4,6 +4,7 @@ import { z } from "zod";
 import { meetings } from "@huddle/db";
 import { db } from "@/lib/db";
 import { roomService } from "@/lib/livekit";
+import { revokeAdmission, usesWaitingRoom } from "@/lib/lobby";
 import { getJoinableMeeting, isMeetingHost } from "@/lib/meetings";
 import { getSession } from "@/lib/session";
 
@@ -57,6 +58,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ meeting
       }
       case "remove":
         if (body.identity === me) return Response.json({ error: "Use Leave to leave the meeting" }, { status: 400 });
+        // With a waiting room, someone who was removed has to be let in again.
+        if (usesWaitingRoom(found.meeting)) await revokeAdmission(found.meeting.id, body.identity);
         await roomService().removeParticipant(room, body.identity);
         return Response.json({ ok: true });
       case "end":

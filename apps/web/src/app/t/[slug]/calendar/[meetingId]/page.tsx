@@ -60,6 +60,9 @@ export default async function MeetingDetailPage({
           </p>
         )}
         <p className="text-sm opacity-70">Organized by {organizerName}</p>
+        {meeting.waitingRoom && (
+          <p className="text-sm opacity-80">Waiting room: invitees wait until a host lets them in.</p>
+        )}
         {meeting.description && <p className="whitespace-pre-wrap text-sm">{meeting.description}</p>}
 
         {!cancelled && (

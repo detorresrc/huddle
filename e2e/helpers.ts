@@ -69,3 +69,9 @@ export async function sentMails(): Promise<SentMail[]> {
   const res = await fetch("http://127.0.0.1:2598/");
   return res.json();
 }
+
+/** True when the test servers include LiveKit (LIVEKIT_SERVER_BIN), so calls can be tested. */
+export const hasLiveKit = !!process.env.LIVEKIT_SERVER_BIN;
+
+/** Permissions for a signed-in page that joins calls with the fake camera and microphone. */
+export const mediaPermissions = { permissions: ["camera", "microphone"] };

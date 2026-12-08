@@ -64,6 +64,13 @@
       "when": 1796693246288,
       "tag": "0008_pins_saved_mention_email",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796696918994,
+      "tag": "0009_waiting_room",
+      "breakpoints": true
     }
   ]
 }
