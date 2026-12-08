@@ -1,10 +1,12 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins";
 import { schema } from "@huddle/db";
 import { db } from "./db";
 import { sendMail, simpleEmail } from "./mailer";
+import { canSignUp, SIGNUP_CLOSED_MESSAGE } from "./signup-policy";
 
 export const auth = betterAuth({
   appName: "Huddle",
@@ -43,6 +45,17 @@ export const auth = betterAuth({
   },
   user: {
     changeEmail: { enabled: true },
+  },
+  hooks: {
+    // Invite-only sign-ups (see lib/signup-policy). The sign-up form sends the invite page it
+    // came from as callbackURL; it is checked against the database here, not trusted.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-up/email") return;
+      const body = (ctx.body ?? {}) as { email?: unknown; callbackURL?: unknown };
+      const email = typeof body.email === "string" ? body.email : "";
+      const from = typeof body.callbackURL === "string" ? body.callbackURL : null;
+      if (!(await canSignUp(email, from))) throw new APIError("FORBIDDEN", { message: SIGNUP_CLOSED_MESSAGE });
+    }),
   },
   plugins: [
     // Authenticator-app codes (TOTP) with backup codes. A code must be confirmed before 2FA turns on.

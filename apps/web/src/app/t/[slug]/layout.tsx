@@ -13,9 +13,6 @@ import { teamStatuses } from "@/lib/status";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { UnreadProvider } from "@/components/unread-provider";
 import { Avatar } from "@/components/avatar";
-import { CopyLink } from "@/components/copy-link";
-import { EmailInviteForm } from "@/components/email-invite-form";
-import { appUrl } from "@/lib/app-url";
 import { DmStarter } from "@/components/dm-starter";
 import { SidebarSync } from "@/components/sidebar-sync";
 import { listArchivedChannels, listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
@@ -77,13 +74,9 @@ export default async function TeamLayout({
         <ActionForm action={createChannel.bind(null, slug)} placeholder="new-channel" label="Add" privateToggle />
 
         {canInvite && (
-          <div className="space-y-1 text-xs">
-            <p className="font-medium">Invite link</p>
-            <CopyLink url={`${appUrl()}/join/${team.inviteCode}`} />
-          </div>
-        )}
-        {canInvite && (
-          <EmailInviteForm slug={slug} />
+          <Link href={`/t/${slug}/members#invite`} className="btn-primary block text-center">
+            Invite people
+          </Link>
         )}
 
         <PushToggle />

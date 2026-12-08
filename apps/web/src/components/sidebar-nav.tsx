@@ -83,6 +83,14 @@ export function SidebarNav({
         <span>Calendar</span>
       </Link>
       <Link
+        href={`/t/${slug}/members`}
+        aria-current={pathname.endsWith("/members") ? "page" : undefined}
+        className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.endsWith("/members") ? "bg-black/10 dark:bg-white/15" : ""}`}
+      >
+        <UsersIcon size={14} />
+        <span>Members</span>
+      </Link>
+      <Link
         href={`/t/${slug}/saved`}
         aria-current={pathname.endsWith("/saved") ? "page" : undefined}
         className={`flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-black/5 dark:hover:bg-white/10 ${pathname.endsWith("/saved") ? "bg-black/10 dark:bg-white/15" : ""}`}

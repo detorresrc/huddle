@@ -24,6 +24,9 @@ if (!SECRET) throw new Error("REALTIME_INTERNAL_SECRET is not set");
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_PUBLISH_TOPICS = 2000;
 const MAX_SUBSCRIPTIONS_PER_SOCKET = 200;
+/** Messages a browser may send per socket in 10 seconds (subscribe, typing); more are dropped. */
+const MAX_CLIENT_MESSAGES = 60;
+const CLIENT_WINDOW_MS = 10_000;
 const TOPIC_RE = /^(channel|user|presence):[0-9a-zA-Z_-]{1,64}$/;
 /** How long someone stays "online" after their last tab closes, so reloads don't flicker. */
 const OFFLINE_GRACE_MS = Number(process.env.PRESENCE_GRACE_MS ?? 5000);
@@ -34,6 +37,9 @@ interface Client {
   userId: string;
   userName: string;
   topics: Set<string>;
+  /** Start of the current rate window and messages received in it. */
+  windowStart: number;
+  received: number;
 }
 
 const clients = new WeakMap<WebSocket, Client>();
@@ -227,7 +233,7 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    clients.set(ws, { userId: payload.uid, userName: payload.name, topics: new Set() });
+    clients.set(ws, { userId: payload.uid, userName: payload.name, topics: new Set(), windowStart: Date.now(), received: 0 });
     let mine = socketsByUser.get(payload.uid);
     if (!mine) socketsByUser.set(payload.uid, (mine = new Set()));
     mine.add(ws);
@@ -240,6 +246,12 @@ wss.on("connection", (ws) => {
   const client = clients.get(ws)!;
 
   ws.on("message", async (raw) => {
+    const now = Date.now();
+    if (now - client.windowStart >= CLIENT_WINDOW_MS) {
+      client.windowStart = now;
+      client.received = 0;
+    }
+    if (++client.received > MAX_CLIENT_MESSAGES) return;
     let msg: ClientMessage;
     try {
       msg = JSON.parse(raw.toString());

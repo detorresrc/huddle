@@ -22,6 +22,11 @@ const env = {
   REALTIME_INTERNAL_SECRET: "e2e-realtime-secret",
   REALTIME_PUBLIC_URL: `ws://localhost:${REALTIME_PORT}/ws`,
   REALTIME_INTERNAL_URL: `http://localhost:${REALTIME_PORT}`,
+  // Invite-only sign-ups, as in production. Alice's address domain may register; Bob needs an invite.
+  SIGNUP_MODE: "invite",
+  SIGNUP_ALLOWED_DOMAINS: "e2e.test",
+  // Limits ten times higher than production, so fast test typing isn't refused.
+  RATE_LIMIT_SCALE: "10",
   // Shorter than production so the "goes offline" test doesn't wait long.
   PRESENCE_GRACE_MS: "1000",
   // 127.0.0.1 rather than localhost: LiveKit is bound to IPv4 only.

@@ -17,7 +17,7 @@ test("phone layout: sidebar drawer and no sideways scrolling", async ({ browser 
   await page.waitForSelector("textarea");
   expect(await overflow(page)).toBe(0);
 
-  for (const path of ["calendar", "calendar/new", "search?q=hello", "activity"]) {
+  for (const path of ["calendar", "calendar/new", "search?q=hello", "activity", "members"]) {
     await page.goto(`/t/${slug}/${path}`);
     await page.waitForLoadState("networkidle");
     expect(await overflow(page), path).toBe(0);

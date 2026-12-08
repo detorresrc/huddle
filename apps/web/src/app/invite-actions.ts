@@ -8,6 +8,7 @@ import { teamInvitations, teamMembers, user } from "@huddle/db";
 import { db } from "@/lib/db";
 import { findOpenInvitation, INVITE_TTL_DAYS, newInviteToken } from "@/lib/invitations";
 import { appUrl, emailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
+import { hit, tooFast } from "@/lib/rate-limit";
 import { getMembership, requireUser } from "@/lib/session";
 
 export type InviteState = { error?: string; sent?: string[]; skipped?: string[]; failed?: string[] } | undefined;
@@ -37,9 +38,14 @@ export async function inviteByEmail(slug: string, _prev: InviteState, formData: 
     .where(and(eq(teamMembers.teamId, team.id), inArray(sql`lower(${user.email})`, emails)));
   const members = new Set(existing.map((r) => r.email.toLowerCase()));
 
+  const toSend = emails.filter((e) => !members.has(e));
+  // Each address counts, so one request can't send a flood of email.
+  const allowed = hit("invite", me.id, { cost: Math.max(1, toSend.length) });
+  if (!allowed.ok) return { error: tooFast("sending invitations", allowed.retryAfterMs) };
+
   const sent: string[] = [];
   const failed: string[] = [];
-  for (const email of emails.filter((e) => !members.has(e))) {
+  for (const email of toSend) {
     // A new invite replaces any older pending one for the same address.
     await db
       .delete(teamInvitations)

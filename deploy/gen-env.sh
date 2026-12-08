@@ -34,6 +34,14 @@ SMTP_USER=
 SMTP_PASS=
 MAIL_FROM=Huddle <no-reply@$domain>
 
+# Sign-ups: "invite" (default) needs a team invite link or email invitation; "open" lets anyone register.
+SIGNUP_MODE=invite
+# Addresses at these domains may always sign up, e.g. yourcompany.com (comma-separated).
+SIGNUP_ALLOWED_DOMAINS=
+# Server admins: may always sign up; with TEAM_CREATION=admins only they create teams.
+ADMIN_EMAILS=
+TEAM_CREATION=anyone
+
 # Alerts from the monitor container (needs the SMTP settings above). Comma-separate several addresses.
 ALERT_EMAIL=
 # Optional: a Healthchecks.io (or similar) ping URL, so you hear about it if this whole server goes down.

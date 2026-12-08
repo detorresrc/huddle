@@ -26,19 +26,26 @@ setup("create users and a team", async ({ browser }) => {
   await alice.getByRole("button", { name: "Create" }).click();
   await alice.waitForURL(/\/t\/[^/]+/);
   const slug = new URL(alice.url()).pathname.split("/")[2];
+  await alice.goto(`/t/${slug}/members`);
   const inviteUrl = (await alice.locator("#invite-link-text").textContent())!.trim();
   expect(inviteUrl).toContain("/join/");
 
+  // Bob's address isn't on the allowed list, so he signs up through the invite link.
   const bobCtx = await browser.newContext();
   const bob = await bobCtx.newPage();
-  await signUp(bob, `Bob ${run}`, `bob-${run}@e2e.test`);
   await bob.goto(new URL(inviteUrl).pathname);
+  await bob.waitForURL("**/login?next=**");
+  await bob.getByRole("link", { name: "Create an account" }).click();
+  await bob.getByPlaceholder("Full name").fill(`Bob ${run}`);
+  await bob.getByPlaceholder("Email").fill(`bob-${run}@guest.test`);
+  await bob.getByPlaceholder("Password (min 8 characters)").fill(PASSWORD);
+  await bob.getByRole("button", { name: "Sign up" }).click();
   await bob.getByRole("button", { name: "Join team" }).click();
   await bob.waitForURL(`**/t/${slug}**`);
 
   await aliceCtx.storageState({ path: `${AUTH_DIR}/alice.json` });
   await bobCtx.storageState({ path: `${AUTH_DIR}/bob.json` });
-  const fixture: Fixture = { run, slug, alice: `Alice ${run}`, bob: `Bob ${run}` };
+  const fixture: Fixture = { run, slug, alice: `Alice ${run}`, bob: `Bob ${run}`, inviteUrl };
   writeFileSync(`${AUTH_DIR}/fixture.json`, JSON.stringify(fixture));
   await aliceCtx.close();
   await bobCtx.close();

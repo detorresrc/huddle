@@ -4,7 +4,7 @@ import { expect, test as base, type Browser, type BrowserContext, type Page } fr
 export const AUTH_DIR = `${__dirname}/.auth`;
 export const PASSWORD = "e2e-password-123";
 
-export type Fixture = { run: string; slug: string; alice: string; bob: string };
+export type Fixture = { run: string; slug: string; alice: string; bob: string; inviteUrl: string };
 
 export const fixture = (): Fixture => JSON.parse(readFileSync(`${AUTH_DIR}/fixture.json`, "utf8"));
 

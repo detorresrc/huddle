@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { teamMembers, teams } from "@huddle/db";
 import { createTeam } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
+import { canCreateTeams } from "@/lib/signup-policy";
 import { SignOutButton } from "@/components/sign-out-button";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
@@ -43,7 +44,11 @@ export default async function TeamsPage() {
 
       <section className="space-y-2">
         <h2 className="font-medium">Create a team</h2>
-        <ActionForm action={createTeam} placeholder="Team name" label="Create" />
+        {(await canCreateTeams(user.email)) ? (
+          <ActionForm action={createTeam} placeholder="Team name" label="Create" />
+        ) : (
+          <p className="text-sm opacity-70">On this server, new teams are created by server admins. Ask a team owner for an invite link to join one.</p>
+        )}
       </section>
     </main>
   );

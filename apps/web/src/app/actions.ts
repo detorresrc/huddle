@@ -1,15 +1,16 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { channelMembers, channels, teamMembers, teams } from "@huddle/db";
 import { channelNameSchema } from "@/lib/channel-name";
 import { db } from "@/lib/db";
-import { presenceTopic } from "@huddle/shared/events";
-import { revokeChannels, revokeTopics } from "@/lib/realtime";
+import { hit, tooFast } from "@/lib/rate-limit";
+import { canCreateTeams } from "@/lib/signup-policy";
+import { removeFromTeam } from "@/lib/team-admin";
 import { getMembership, requireUser } from "@/lib/session";
 
 export type FormState = { error?: string } | undefined;
@@ -30,6 +31,9 @@ export async function createTeam(_prev: FormState, formData: FormData): Promise<
   const user = await requireUser();
   const parsed = teamNameSchema.safeParse(formData.get("name"));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!(await canCreateTeams(user.email))) return { error: "Only server admins can create teams on this server" };
+  const allowed = hit("create", user.id);
+  if (!allowed.ok) return { error: tooFast("creating teams", allowed.retryAfterMs) };
 
   const slug = `${slugify(parsed.data)}-${randomBytes(3).toString("hex")}`;
 
@@ -60,6 +64,8 @@ export async function createChannel(slug: string, _prev: FormState, formData: Fo
 
   const parsed = channelNameSchema.safeParse(formData.get("name"));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const allowed = hit("create", user.id);
+  if (!allowed.ok) return { error: tooFast("creating channels", allowed.retryAfterMs) };
 
   const isPrivate = formData.get("private") === "on";
   const created = await db.transaction(async (tx) => {
@@ -100,19 +106,9 @@ export async function leaveTeam(slug: string) {
   const user = await requireUser();
   const membership = await getMembership(user.id, slug);
   if (!membership) redirect("/teams");
-  if (membership.role === "owner") return; // owners must transfer ownership first (not built yet)
-  const teamChannelIds = (
-    await db.select({ id: channels.id }).from(channels).where(eq(channels.teamId, membership.team.id))
-  ).map((c) => c.id);
-  await db.transaction(async (tx) => {
-    await tx.delete(teamMembers).where(and(eq(teamMembers.teamId, membership.team.id), eq(teamMembers.userId, user.id)));
-    // Rejoining later must not quietly restore access to private channels and conversations.
-    if (teamChannelIds.length) {
-      await tx.delete(channelMembers).where(and(eq(channelMembers.userId, user.id), inArray(channelMembers.channelId, teamChannelIds)));
-    }
-  });
-  await revokeChannels(user.id, teamChannelIds);
-  await revokeTopics(user.id, [presenceTopic(membership.team.id)]);
+  // The team needs an owner: transfer ownership on the Members page first.
+  if (membership.role === "owner") redirect(`/t/${slug}/members?owner-leave=1`);
+  await removeFromTeam(membership.team.id, user.id);
   revalidatePath("/teams");
   redirect("/teams");
 }
