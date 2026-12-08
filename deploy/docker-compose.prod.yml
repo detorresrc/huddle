@@ -67,6 +67,9 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-Huddle <no-reply@${DOMAIN}>}
+      # "You were mentioned" emails: minutes a mention stays unread first, and the minimum gap between emails.
+      MENTION_EMAIL_DELAY_MINUTES: ${MENTION_EMAIL_DELAY_MINUTES:-15}
+      MENTION_EMAIL_INTERVAL_MINUTES: ${MENTION_EMAIL_INTERVAL_MINUTES:-60}
     volumes:
       - uploads:/app/apps/web/uploads
     depends_on:
