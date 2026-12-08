@@ -11,9 +11,10 @@
     "db:generate": "npm run generate -w @huddle/db",
     "db:migrate": "npm run migrate -w @huddle/db",
     "lint": "npm run lint -w @huddle/web",
-    "typecheck": "npm run typegen -w @huddle/web && tsc --noEmit -p apps/web && tsc --noEmit -p apps/realtime",
+    "typecheck": "npm run typegen -w @huddle/web && tsc --noEmit -p apps/web && tsc --noEmit -p apps/realtime && tsc --noEmit -p apps/monitor",
     "test": "vitest --run",
-    "test:e2e": "playwright test -c e2e/playwright.config.ts"
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "dev:monitor": "npm run start -w @huddle/monitor"
   },
   "packageManager": "npm@11.4.2",
   "devDependencies": {
