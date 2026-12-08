@@ -9,6 +9,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 const REALTIME_PORT = Number(process.env.E2E_REALTIME_PORT ?? 4101);
 const baseURL = `http://localhost:${PORT}`;
+export const SINK_SMTP_PORT = 2599;
+export const SINK_HTTP_PORT = 2598;
 
 const env = {
   DATABASE_URL: process.env.E2E_DATABASE_URL ?? "postgres://huddle:huddle@localhost:5432/huddle_e2e",
@@ -23,8 +25,14 @@ const env = {
   LIVEKIT_PUBLIC_URL: "ws://localhost:7880",
   LIVEKIT_API_KEY: "devkey",
   LIVEKIT_API_SECRET: "secret",
-  // No SMTP: emails go to the server log.
-  SMTP_HOST: "",
+  // Mail goes to e2e/smtp-sink.mjs, which the tests read back.
+  SMTP_HOST: "127.0.0.1",
+  SMTP_PORT: String(SINK_SMTP_PORT),
+  SMTP_SECURE: "false",
+  MAIL_FROM: "Huddle E2E <e2e@example.test>",
+  // Email mentions left unread for a minute, without the hourly limit.
+  MENTION_EMAIL_DELAY_MINUTES: "1",
+  MENTION_EMAIL_INTERVAL_MINUTES: "0",
 };
 
 export default defineConfig({
@@ -47,6 +55,13 @@ export default defineConfig({
     { name: "mobile", testMatch: /mobile\.spec\.ts$/, dependencies: ["setup"], use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" } },
   ],
   webServer: [
+    {
+      command: "node e2e/smtp-sink.mjs",
+      cwd: "..",
+      url: `http://127.0.0.1:${SINK_HTTP_PORT}/`,
+      env: { SINK_SMTP_PORT: String(SINK_SMTP_PORT), SINK_HTTP_PORT: String(SINK_HTTP_PORT) },
+      reuseExistingServer: false,
+    },
     {
       command: "npm run start -w @huddle/realtime",
       cwd: "..",

@@ -1,5 +1,4 @@
-import { expect, test } from "@playwright/test";
-import { fixture, pageAs } from "./helpers";
+import { expect, fixture, pageAs, test } from "./helpers";
 
 test("online status follows whether the other person has the app open", async ({ browser }) => {
   const { slug, bob: bobName } = fixture();
