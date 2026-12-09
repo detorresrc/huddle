@@ -1,6 +1,6 @@
 import "server-only";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, open, rm, stat } from "node:fs/promises";
+import { mkdir, open, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform, type Readable } from "node:stream";
@@ -15,7 +15,7 @@ import { Transform, type Readable } from "node:stream";
 const UPLOAD_ROOT = path.join(process.cwd(), "uploads");
 const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function filePath(key: string) {
+export function filePath(key: string) {
   if (!KEY_RE.test(key)) throw new Error("invalid storage key");
   return path.join(UPLOAD_ROOT, key.slice(0, 2), key);
 }
@@ -45,8 +45,20 @@ export async function saveStream(key: string, source: Readable, maxBytes: number
   return size;
 }
 
-export function readStream(key: string) {
-  return createReadStream(filePath(key));
+/** Reads a stored file, or the inclusive byte range `start`–`end` of it. */
+export function readStream(key: string, range?: { start: number; end: number }) {
+  return createReadStream(filePath(key), range);
+}
+
+/** Writes a small generated file (e.g. a thumbnail). */
+export async function saveBuffer(key: string, data: Buffer) {
+  const target = filePath(key);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, data, { flag: "wx" });
+}
+
+export async function fileSize(key: string) {
+  return (await stat(filePath(key))).size;
 }
 
 export async function fileExists(key: string) {

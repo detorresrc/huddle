@@ -314,6 +314,13 @@ export const files = pgTable(
     channelId: uuid("channel_id").references(() => channels.id, { onDelete: "cascade" }),
     /** Null until the upload is attached to a posted message. */
     messageId: uuid("message_id").references(() => messages.id, { onDelete: "cascade" }),
+    /** Smaller WebP copy for photos (made on upload, or on first view for older ones). */
+    thumbKey: text("thumb_key"),
+    /** Pixel size of photos, so the page can reserve space before they load. */
+    width: integer("width"),
+    height: integer("height"),
+    /** Length of voice messages, measured by the recorder. */
+    durationMs: integer("duration_ms"),
     createdAt: createdAt(),
   },
   (t) => [index("files_message_idx").on(t.messageId), index("files_channel_idx").on(t.channelId)],

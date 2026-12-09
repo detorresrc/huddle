@@ -8,6 +8,11 @@ export interface FileDTO {
   name: string;
   size: number;
   mimeType: string;
+  /** Photos: pixel size when known. */
+  width?: number | null;
+  height?: number | null;
+  /** Voice messages: length in milliseconds. */
+  durationMs?: number | null;
 }
 
 export interface MessageDTO {
@@ -106,3 +111,7 @@ export const MAX_PINS_PER_CHANNEL = 50;
 export const MAX_SAVED_PER_USER = 500;
 /** Image types shown inline. Everything else downloads as an attachment. */
 export const INLINE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+/** Audio types that play in the page (voice messages and audio files). */
+export const INLINE_AUDIO_TYPES = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg"] as const;
+/** Longest voice message. */
+export const MAX_VOICE_SECONDS = 300;

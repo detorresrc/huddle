@@ -5,6 +5,7 @@ import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type FileDTO } from "@huddle/share
 import { readDraft, writeDraft } from "@/lib/drafts";
 import { formatSize, uploadFile } from "@/lib/upload";
 import { EmojiPicker } from "./emoji-picker";
+import { VoiceRecorder } from "./voice-recorder";
 import { CloseIcon, PaperclipIcon, SmileIcon } from "./icons";
 
 type Person = { id: string; name: string };
@@ -82,6 +83,17 @@ export function Composer({
 
   const uploading = pending.some((p) => !p.file && !p.error);
   const ready = pending.filter((p) => p.file);
+  // Enter pressed while files are still uploading: send as soon as they're done.
+  const [sendWhenReady, setSendWhenReady] = useState(false);
+  const submitRef = useRef<() => Promise<void>>(async () => {});
+  useEffect(() => {
+    if (!sendWhenReady || uploading) return;
+    const id = setTimeout(() => {
+      setSendWhenReady(false);
+      void submitRef.current();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [sendWhenReady, uploading]);
 
   function addFiles(list: FileList | File[]) {
     const incoming = [...list];
@@ -118,6 +130,21 @@ export function Composer({
     textareaRef.current?.focus();
   }
 
+  /** Uploads a recording and sends it straight away as its own message. */
+  async function sendVoice(file: File, durationMs: number) {
+    setSending(true);
+    setError(undefined);
+    try {
+      const dto = await uploadFile(channelId, file, () => {}, { durationMs });
+      const err = await onSend("", [dto.id]);
+      if (err) setError(err);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't send the voice message");
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function buzz() {
     if (!onBuzz || sending) return;
     setSending(true);
@@ -135,7 +162,11 @@ export function Composer({
       if (!(await buzz())) setValue("");
       return;
     }
-    if ((!body && ready.length === 0) || sending || uploading) return;
+    if (uploading && !sending) {
+      setSendWhenReady(true);
+      return;
+    }
+    if ((!body && ready.length === 0) || sending) return;
     setSending(true);
     setError(undefined);
     const err = await onSend(body, ready.map((p) => p.file!.id));
@@ -146,6 +177,10 @@ export function Composer({
       setPending((p) => p.filter((x) => x.error)); // keep failed ones visible until dismissed
     }
   }
+
+  useEffect(() => {
+    submitRef.current = submit;
+  });
 
   return (
     <div
@@ -256,6 +291,7 @@ export function Composer({
       <div className="mt-1 flex items-center justify-between text-xs">
         <span className="flex items-center gap-3">
           <button type="button" aria-label="Attach files" onClick={() => fileInputRef.current?.click()} className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"><PaperclipIcon size={18} /></button>
+          <VoiceRecorder onDone={(f, ms) => void sendVoice(f, ms)} disabled={sending} />
           <button
             type="button"
             aria-label="Insert emoji"
@@ -283,6 +319,7 @@ export function Composer({
           )}
           <span className="hidden opacity-50 sm:inline">Enter to send, Shift+Enter for a new line, @ to mention, **bold**, _italic_, `code`</span>
         </span>
+        {sendWhenReady && !error && <span role="status" className="text-muted">Sending when the upload finishes…</span>}
         {error && <span role="alert" className="text-red-600">{error}</span>}
       </div>
     </div>
