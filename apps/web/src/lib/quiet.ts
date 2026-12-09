@@ -2,7 +2,9 @@ import { DateTime, IANAZone } from "luxon";
 
 /** Notification settings that decide whether to stay quiet. Times are minutes after midnight. */
 export type QuietPrefs = {
-  dndUntil: Date | null;
+  /** The chosen availability; "dnd" (Do not disturb) holds notifications until `availabilityUntil`. */
+  availability: string | null;
+  availabilityUntil: Date | null;
   quietStart: number | null;
   quietEnd: number | null;
   timeZone: string | null;
@@ -19,9 +21,14 @@ export function inQuietHours(p: Pick<QuietPrefs, "quietStart" | "quietEnd" | "ti
     : minute >= p.quietStart || minute < p.quietEnd;
 }
 
-/** No push notifications: do not disturb is on, or it's quiet hours. */
+/** True while the person is on Do not disturb. */
+export function inDoNotDisturb(p: Pick<QuietPrefs, "availability" | "availabilityUntil">, now: Date) {
+  return p.availability === "dnd" && (!p.availabilityUntil || p.availabilityUntil > now);
+}
+
+/** No push notifications: Do not disturb is on, or it's quiet hours. */
 export function shouldHoldPush(p: QuietPrefs, now: Date) {
-  return (!!p.dndUntil && p.dndUntil > now) || inQuietHours(p, now);
+  return inDoNotDisturb(p, now) || inQuietHours(p, now);
 }
 
 /** "22:30" → 1350. Returns null for anything else. */

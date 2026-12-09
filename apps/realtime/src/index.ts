@@ -5,16 +5,18 @@
  *   (/api/realtime/ticket) and signed with REALTIME_INTERNAL_SECRET.
  * - Clients subscribe to topics (`channel:<id>`, `user:<id>`, `presence:<teamId>`).
  *   Each subscription is authorized against the database.
- * - Presence: a user is online while at least one of their sockets is open. Changes are
- *   sent on `presence:<teamId>` for each of their teams; subscribing returns a snapshot.
+ * - Presence: a user is online while at least one of their sockets is open, and idle when
+ *   every one of their tabs says it has had no activity for a while. Changes are sent on
+ *   `presence:<teamId>` for each of their teams; subscribing returns a snapshot. People who
+ *   chose "Appear offline" are left out, so their real state never reaches other browsers.
  * - The web app publishes events through POST /publish (shared-secret auth)
  *   after it has written to Postgres.
  */
 import { createServer, type IncomingMessage } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { and, eq } from "drizzle-orm";
-import { canAccessChannel, createDb, teamMembers } from "@huddle/db";
-import { presenceTopic, type ChannelEvent, type ClientMessage } from "@huddle/shared/events";
+import { canAccessChannel, createDb, teamMembers, userPreferences } from "@huddle/db";
+import { presenceTopic, type ChannelEvent, type ClientMessage, type PersonStatus } from "@huddle/shared/events";
 import { verifyTicket } from "@huddle/shared/ticket";
 
 const PORT = Number(process.env.REALTIME_PORT ?? 4001);
@@ -40,6 +42,8 @@ interface Client {
   /** Start of the current rate window and messages received in it. */
   windowStart: number;
   received: number;
+  /** This tab reported no activity for a while. */
+  idle: boolean;
 }
 
 const clients = new WeakMap<WebSocket, Client>();
@@ -52,9 +56,60 @@ const topics = new Map<string, Set<WebSocket>>();
 /** Online users and the teams their status is shown to. A user is a key here while online. */
 const onlineTeams = new Map<string, Set<string>>();
 const offlineTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Online users all of whose tabs are idle. */
+const idleUsers = new Set<string>();
+/** "Appear offline": until when (ms), or null until changed. Loaded when someone comes online. */
+const hidden = new Map<string, number | null>();
+const hiddenTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Settles once a user's teams and "Appear offline" choice are loaded, so nothing leaks before. */
+const presenceReady = new Map<string, Promise<void>>();
+
+/** Shown as online to teammates: connected, and not appearing offline. */
+const visible = (userId: string) => onlineTeams.has(userId) && !hidden.has(userId);
 
 function sendPresence(teamId: string, userId: string, online: boolean) {
-  broadcast(presenceTopic(teamId), { type: "presence.changed", userId, online } satisfies ChannelEvent);
+  const event: ChannelEvent = online
+    ? { type: "presence.changed", userId, online, idle: idleUsers.has(userId) }
+    : { type: "presence.changed", userId, online };
+  broadcast(presenceTopic(teamId), event);
+}
+
+/** Tells all of someone's teams that they came online or went offline (as others see it). */
+function announce(userId: string, online: boolean) {
+  for (const teamId of onlineTeams.get(userId) ?? []) sendPresence(teamId, userId, online);
+}
+
+/** Starts or stops "Appear offline", announcing the change when they're connected. */
+function setHidden(userId: string, until: number | null | false) {
+  const before = visible(userId);
+  clearTimeout(hiddenTimers.get(userId));
+  hiddenTimers.delete(userId);
+  if (until === false || (until !== null && until <= Date.now())) hidden.delete(userId);
+  else {
+    hidden.set(userId, until);
+    if (until !== null) hiddenTimers.set(userId, setTimeout(() => setHidden(userId, false), Math.min(until - Date.now(), 2 ** 31 - 1)));
+  }
+  const after = visible(userId);
+  if (before !== after) announce(userId, after);
+}
+
+async function loadHidden(userId: string) {
+  const [row] = await db
+    .select({ availability: userPreferences.availability, until: userPreferences.availabilityUntil })
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, userId))
+    .limit(1);
+  if (row?.availability === "offline") setHidden(userId, row.until ? row.until.getTime() : null);
+}
+
+/** Re-checks whether all of someone's tabs are idle, and announces a change. */
+function updateIdle(userId: string) {
+  const sockets = socketsByUser.get(userId);
+  const idle = !!sockets?.size && [...sockets].every((ws) => clients.get(ws)?.idle);
+  if (idle === idleUsers.has(userId)) return;
+  if (idle) idleUsers.add(userId);
+  else idleUsers.delete(userId);
+  if (visible(userId)) announce(userId, true);
 }
 
 async function userTeamIds(userId: string) {
@@ -76,7 +131,7 @@ function addOnlineTeam(userId: string, teamId: string) {
   const teams = onlineTeams.get(userId);
   if (!teams || teams.has(teamId)) return;
   teams.add(teamId);
-  sendPresence(teamId, userId, true);
+  if (!hidden.has(userId)) sendPresence(teamId, userId, true);
 }
 
 function markOnline(userId: string) {
@@ -87,11 +142,14 @@ function markOnline(userId: string) {
   }
   if (onlineTeams.has(userId)) return;
   onlineTeams.set(userId, new Set());
-  userTeamIds(userId)
-    .then((ids) => {
-      for (const id of ids) addOnlineTeam(userId, id);
-    })
-    .catch((err) => console.error("presence lookup failed", err));
+  presenceReady.set(
+    userId,
+    Promise.all([userTeamIds(userId), loadHidden(userId)])
+      .then(([ids]) => {
+        for (const id of ids) addOnlineTeam(userId, id);
+      })
+      .catch((err) => console.error("presence lookup failed", err)),
+  );
 }
 
 function markOfflineSoon(userId: string) {
@@ -101,15 +159,22 @@ function markOfflineSoon(userId: string) {
     setTimeout(() => {
       offlineTimers.delete(userId);
       if (socketsByUser.has(userId)) return; // came back
+      const wasVisible = visible(userId);
       const teams = onlineTeams.get(userId);
       onlineTeams.delete(userId);
-      for (const teamId of teams ?? []) sendPresence(teamId, userId, false);
+      idleUsers.delete(userId);
+      presenceReady.delete(userId);
+      // Loaded again from the database when they come back.
+      clearTimeout(hiddenTimers.get(userId));
+      hiddenTimers.delete(userId);
+      hidden.delete(userId);
+      if (wasVisible) for (const teamId of teams ?? []) sendPresence(teamId, userId, false);
     }, OFFLINE_GRACE_MS),
   );
 }
 
 function onlineIn(teamId: string) {
-  return [...onlineTeams].filter(([, teams]) => teams.has(teamId)).map(([userId]) => userId);
+  return [...onlineTeams].filter(([userId, teams]) => teams.has(teamId) && visible(userId)).map(([userId]) => userId);
 }
 
 function addToTopic(ws: WebSocket, topic: string) {
@@ -186,7 +251,8 @@ const server = createServer(async (req, res) => {
       for (const topic of revoked) {
         if (typeof topic !== "string" || !topic.startsWith("presence:")) continue;
         const teamId = topic.slice("presence:".length);
-        if (onlineTeams.get(userId)?.delete(teamId)) sendPresence(teamId, userId, false);
+        const shown = visible(userId);
+        if (onlineTeams.get(userId)?.delete(teamId) && shown) sendPresence(teamId, userId, false);
       }
       res.writeHead(204).end();
     } catch {
@@ -212,6 +278,12 @@ const server = createServer(async (req, res) => {
         return;
       }
       for (const t of targets) if (typeof t === "string") broadcast(t, event);
+      // A status change may start or stop "Appear offline".
+      const e = event as { type?: string; userId?: unknown; status?: PersonStatus };
+      if (e?.type === "status.changed" && typeof e.userId === "string" && e.status) {
+        const until = e.status.availabilityUntil ? Date.parse(e.status.availabilityUntil) : null;
+        setHidden(e.userId, e.status.availability === "offline" && !Number.isNaN(until) ? until : false);
+      }
       res.writeHead(204).end();
     } catch {
       res.writeHead(400).end("Bad request");
@@ -233,11 +305,12 @@ server.on("upgrade", (req, socket, head) => {
     return;
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
-    clients.set(ws, { userId: payload.uid, userName: payload.name, topics: new Set(), windowStart: Date.now(), received: 0 });
+    clients.set(ws, { userId: payload.uid, userName: payload.name, topics: new Set(), windowStart: Date.now(), received: 0, idle: false });
     let mine = socketsByUser.get(payload.uid);
     if (!mine) socketsByUser.set(payload.uid, (mine = new Set()));
     mine.add(ws);
     markOnline(payload.uid);
+    updateIdle(payload.uid); // a new tab counts as activity
     wss.emit("connection", ws, req);
   });
 });
@@ -258,6 +331,11 @@ wss.on("connection", (ws) => {
     } catch {
       return;
     }
+    if (msg?.type === "idle") {
+      client.idle = msg.idle === true;
+      updateIdle(client.userId);
+      return;
+    }
     if (typeof msg?.topic !== "string" || !TOPIC_RE.test(msg.topic)) return;
 
     try {
@@ -267,9 +345,11 @@ wss.on("connection", (ws) => {
           addToTopic(ws, msg.topic);
           if (msg.topic.startsWith("presence:")) {
             const teamId = msg.topic.slice("presence:".length);
-            // Covers teams joined after this socket opened.
+            // Wait until we know whether they appear offline, then cover teams joined after this socket opened.
+            await presenceReady.get(client.userId);
             addOnlineTeam(client.userId, teamId);
-            const event: ChannelEvent = { type: "presence.snapshot", online: onlineIn(teamId) };
+            const online = onlineIn(teamId);
+            const event: ChannelEvent = { type: "presence.snapshot", online, idle: online.filter((id) => idleUsers.has(id)) };
             ws.send(JSON.stringify({ topic: msg.topic, event }));
           }
         } else ws.send(JSON.stringify({ topic: msg.topic, error: "forbidden" }));
@@ -297,7 +377,7 @@ wss.on("connection", (ws) => {
     if (mine?.size === 0) {
       socketsByUser.delete(client.userId);
       markOfflineSoon(client.userId);
-    }
+    } else updateIdle(client.userId); // the tabs left may all be idle
   });
 });
 

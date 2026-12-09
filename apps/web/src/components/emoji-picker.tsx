@@ -82,7 +82,7 @@ export function EmojiPicker({
       role="dialog"
       aria-label={label}
       style={{ ...style, maxHeight: HEIGHT }}
-      className="fixed z-[100] flex flex-col rounded-xl border border-black/10 bg-background text-foreground shadow-xl dark:border-white/20"
+      className="fixed z-[120] flex flex-col rounded-xl border border-black/10 bg-background text-foreground shadow-xl dark:border-white/20"
     >
       <div className="border-b border-black/10 p-2 dark:border-white/15">
         <input

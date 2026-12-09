@@ -52,7 +52,7 @@ export default async function TeamLayout({
     <RealtimeProvider>
       <SidebarSync userId={user.id} />
       <BuzzListener userId={user.id} slug={slug} />
-      <PresenceProvider teamId={team.id} initialStatuses={statuses}>
+      <PresenceProvider teamId={team.id} initialStatuses={statuses} awayAfterMs={Number(process.env.PRESENCE_AWAY_MS) || undefined}>
       <UnreadProvider userId={user.id} initialCounts={counts} initialActivity={activity}>
     <MobileShell
       teamName={team.name}

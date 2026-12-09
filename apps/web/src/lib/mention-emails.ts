@@ -52,7 +52,7 @@ export async function runMentionEmails() {
     where ${due("n")}
       and coalesce(p.email_mentions, true)
       -- Do not disturb holds mention emails until it ends.
-      and (p.dnd_until is null or p.dnd_until <= now())
+      and not (coalesce(p.availability, '') = 'dnd' and (p.availability_until is null or p.availability_until > now()))
       and (p.last_mention_email_at is null or p.last_mention_email_at <= now() - make_interval(mins => ${INTERVAL_MINUTES}))
     limit 100
   `);
@@ -75,7 +75,8 @@ async function emailOne(userId: string) {
       insert into user_preferences (user_id, last_mention_email_at) values (${userId}, now())
       on conflict (user_id) do update set last_mention_email_at = now()
       where user_preferences.email_mentions
-        and (user_preferences.dnd_until is null or user_preferences.dnd_until <= now())
+        and not (coalesce(user_preferences.availability, '') = 'dnd'
+                 and (user_preferences.availability_until is null or user_preferences.availability_until > now()))
         and (user_preferences.last_mention_email_at is null
              or user_preferences.last_mention_email_at <= now() - make_interval(mins => ${INTERVAL_MINUTES}))
       returning user_id

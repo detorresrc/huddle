@@ -6,7 +6,8 @@
   "exports": {
     "./events": "./src/events.ts",
     "./ticket": "./src/ticket.ts",
-    "./emoji": "./src/emoji.ts"
+    "./emoji": "./src/emoji.ts",
+    "./presence": "./src/presence.ts"
   },
   "devDependencies": {
     "@types/node": "^22",

@@ -531,8 +531,19 @@ export const userPreferences = pgTable("user_preferences", {
   statusEmoji: text("status_emoji"),
   statusText: text("status_text"),
   statusExpiresAt: timestamp("status_expires_at", { withTimezone: true }),
-  /** Do not disturb: no push notifications, and mention emails wait, until this time. */
-  dndUntil: timestamp("dnd_until", { withTimezone: true }),
+  /** Show the status message to people who open a chat with this person. */
+  statusShowWhenMessaged: boolean("status_show_when_messaged").notNull().default(false),
+  /**
+   * Chosen availability: 'busy', 'dnd' (no push notifications, mention emails wait), 'brb',
+   * 'away' or 'offline' (appear offline). Null is automatic. Resets at `availabilityUntil`.
+   */
+  availability: text("availability", { enum: ["busy", "dnd", "brb", "away", "offline"] }),
+  availabilityUntil: timestamp("availability_until", { withTimezone: true }),
+  /** Out of office: shown instead of the availability, with a message, optionally only between start and end. */
+  outOfOfficeEnabled: boolean("out_of_office_enabled").notNull().default(false),
+  outOfOfficeMessage: text("out_of_office_message"),
+  outOfOfficeStart: timestamp("out_of_office_start", { withTimezone: true }),
+  outOfOfficeEnd: timestamp("out_of_office_end", { withTimezone: true }),
   /** Daily quiet hours (minutes after midnight in `timeZone`): no push notifications. Null when off. */
   quietStart: integer("quiet_start"),
   quietEnd: integer("quiet_end"),

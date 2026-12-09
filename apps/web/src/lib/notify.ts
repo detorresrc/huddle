@@ -4,6 +4,7 @@ import { channelMembers, channels, messages, notifications, teamMembers, teams, 
 import { BUZZ_TEXT, userTopic, type MessageDTO } from "@huddle/shared/events";
 import { db } from "./db";
 import { sendPush } from "./push";
+import { inDoNotDisturb } from "./quiet";
 import { publish } from "./realtime";
 import { getUnreadActivityCount } from "./unread";
 import { toPlainText } from "./format";
@@ -206,11 +207,11 @@ async function notifyBuzz(
   const paused = new Set(
     (
       await db
-        .select({ userId: userPreferences.userId, dndUntil: userPreferences.dndUntil })
+        .select({ userId: userPreferences.userId, availability: userPreferences.availability, availabilityUntil: userPreferences.availabilityUntil })
         .from(userPreferences)
         .where(inArray(userPreferences.userId, audience))
     )
-      .filter((p) => p.dndUntil && p.dndUntil > now)
+      .filter((p) => inDoNotDisturb(p, now))
       .map((p) => p.userId),
   );
   const feel = audience.filter((id) => !muted.has(id) && !paused.has(id));
