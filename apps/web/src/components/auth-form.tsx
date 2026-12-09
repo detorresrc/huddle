@@ -63,8 +63,11 @@ export function AuthForm({
   const nextQuery = next !== "/teams" ? `?next=${encodeURIComponent(next)}` : "";
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-xl border border-black/10 p-6 dark:border-white/15">
-      <h1 className="text-xl font-semibold">{mode === "signup" ? "Create your account" : "Sign in"}</h1>
+    <form onSubmit={onSubmit} className="auth-card">
+      <div className="space-y-1.5">
+        <h1>{mode === "signup" ? "Create your account" : "Sign in"}</h1>
+        <p className="text-sm text-muted">{mode === "signup" ? "Join your team on Huddle." : "Welcome back. Sign in to continue to your teams."}</p>
+      </div>
       {notice && <p role="status" className="rounded-lg bg-green-500/10 p-2 text-sm text-green-800 dark:text-green-300">{notice}</p>}
       {mode === "signup" && (
         <input name="name" required placeholder="Full name" autoComplete="name" className="input" />
@@ -84,18 +87,20 @@ export function AuthForm({
       />
       {mode === "login" && (
         <p className="-mt-2 text-right text-sm">
-          <Link className="underline opacity-70 hover:opacity-100" href="/forgot-password">Forgot password?</Link>
+          <Link className="text-link text-sm" href="/forgot-password">Forgot password?</Link>
         </p>
       )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <button disabled={pending} className="btn-primary w-full">
         {pending ? "Please wait..." : mode === "signup" ? "Sign up" : "Sign in"}
       </button>
-      <p className="text-sm opacity-70">
+      <p className="border-t border-line pt-5 text-center text-sm text-muted">
         {mode === "signup" ? (
-          <>Already have an account? <Link className="underline" href={`/login${nextQuery}`}>Sign in</Link></>
+          <>Already have an account? <Link className="text-link" href={`/login${nextQuery}`}>Sign in</Link></>
+        ) : signupLink ? (
+          <>New here? <Link className="text-link" href={`/signup${nextQuery}`}>Create an account</Link></>
         ) : (
-          signupLink && <>New here? <Link className="underline" href={`/signup${nextQuery}`}>Create an account</Link></>
+          <>New here? Ask a team owner for an invite link.</>
         )}
       </p>
     </form>

@@ -4,6 +4,7 @@ import { teams } from "@huddle/db";
 import { joinTeam } from "@/app/actions";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { AuthShell } from "@/components/auth-shell";
 
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
@@ -14,11 +15,11 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
   if (!team) notFound();
 
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <form action={joinTeam.bind(null, code)} className="w-full max-w-sm space-y-4 rounded-xl border border-black/10 p-6 dark:border-white/15">
-        <h1 className="text-xl font-semibold">Join {team.name}?</h1>
+    <AuthShell>
+      <form action={joinTeam.bind(null, code)} className="auth-card">
+        <h1>Join {team.name}?</h1>
         <button className="btn-primary w-full">Join team</button>
       </form>
-    </main>
+    </AuthShell>
   );
 }
