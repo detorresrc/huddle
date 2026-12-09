@@ -92,6 +92,10 @@ Taken in a headless browser with no camera or microphone, so the call shows plac
 
 ![Your teams.](docs/screenshots/21-teams.png)
 
+**Profile and settings.**
+
+![Profile and settings.](docs/screenshots/22-profile.png)
+
 **Sign in.**
 
 ![Sign in.](docs/screenshots/01-login.png)

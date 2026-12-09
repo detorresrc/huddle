@@ -11,10 +11,10 @@ export function NotificationForm({ emailMentions, emailEnabled }: { emailMention
         <input type="checkbox" name="emailMentions" defaultChecked={emailMentions} className="mt-0.5" />
         <span>
           Email me when someone mentions me and I haven&apos;t read it after 15 minutes
-          <span className="block text-xs opacity-60">At most one email an hour. Later mentions are collected into the next one.</span>
+          <span className="block text-xs text-muted">At most one email an hour. Later mentions are collected into the next one.</span>
         </span>
       </label>
-      {!emailEnabled && <p className="text-xs opacity-60">Email isn&apos;t set up on this server yet, so nothing is sent.</p>}
+      {!emailEnabled && <p className="text-xs text-muted">Email isn&apos;t set up on this server yet, so nothing is sent.</p>}
       <div className="flex items-center gap-3">
         <button disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save"}</button>
         {state?.saved && <span role="status" className="text-sm text-green-700 dark:text-green-400">Saved</span>}

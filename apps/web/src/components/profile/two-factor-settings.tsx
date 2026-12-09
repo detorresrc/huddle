@@ -24,8 +24,8 @@ function BackupCodes({ codes }: { codes: string[] }) {
         ))}
       </ul>
       <div className="flex gap-2 text-sm">
-        <button type="button" onClick={() => void navigator.clipboard?.writeText(text)} className="underline">Copy</button>
-        <a href={`data:text/plain;charset=utf-8,${encodeURIComponent(`Huddle backup codes\n\n${text}\n`)}`} download="huddle-backup-codes.txt" className="underline">
+        <button type="button" onClick={() => void navigator.clipboard?.writeText(text)} className="text-link">Copy</button>
+        <a href={`data:text/plain;charset=utf-8,${encodeURIComponent(`Huddle backup codes\n\n${text}\n`)}`} download="huddle-backup-codes.txt" className="text-link">
           Download
         </a>
       </div>
@@ -92,7 +92,7 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
           <button disabled={pending} className={stage.purpose === "disable" ? "rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50" : "btn-primary"}>
             {pending ? "Please wait…" : label}
           </button>
-          <button type="button" onClick={() => { setStage({ name: "idle" }); setError(undefined); }} className="text-sm underline opacity-70">Cancel</button>
+          <button type="button" onClick={() => { setStage({ name: "idle" }); setError(undefined); }} className="text-link text-sm">Cancel</button>
           {error && <span role="alert" className="text-sm text-red-600">{error}</span>}
         </div>
       </form>
@@ -111,14 +111,14 @@ export function TwoFactorSettings({ enabled }: { enabled: boolean }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={stage.qr} alt="QR code for your authenticator app" width={200} height={200} className="rounded-lg bg-white p-1" />
           <div className="text-sm">
-            <p className="opacity-70">Key</p>
+            <p className="text-muted">Key</p>
             <code className="select-all font-mono">{groupSecret(stage.secret)}</code>
           </div>
         </div>
         <input name="code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="123456" aria-label="6-digit code" className="input max-w-40 font-mono tracking-widest" />
         <div className="flex items-center gap-3">
           <button disabled={pending} className="btn-primary">{pending ? "Checking…" : "Turn on"}</button>
-          <button type="button" onClick={() => setStage({ name: "idle" })} className="text-sm underline opacity-70">Cancel</button>
+          <button type="button" onClick={() => setStage({ name: "idle" })} className="text-link text-sm">Cancel</button>
           {error && <span role="alert" className="text-sm text-red-600">{error}</span>}
         </div>
       </form>

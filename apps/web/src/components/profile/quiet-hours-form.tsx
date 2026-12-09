@@ -21,7 +21,7 @@ export function QuietHoursForm({ start, end, timeZone }: { start: string | null;
         <input type="time" name="quietEnd" defaultValue={end ?? "07:00"} disabled={!enabled} aria-label="Quiet hours end" className="input w-32" />
       </div>
       <input type="hidden" name="timeZone" value={zone} />
-      <p className="text-xs opacity-60">
+      <p className="text-xs text-muted">
         Times are in {zone}. Messages still arrive and show in the app; only push notifications wait. To pause for a while instead, use your status in the sidebar.
       </p>
       <div className="flex items-center gap-3">
