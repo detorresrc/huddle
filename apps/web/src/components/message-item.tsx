@@ -56,7 +56,8 @@ export function MessageItem({
   const editRef = useRef<HTMLTextAreaElement>(null);
 
   const mine = message.authorId === currentUserId;
-  const canEdit = !!onEdit && mine && !message.deleted;
+  const isBuzz = message.kind === "buzz";
+  const canEdit = !!onEdit && mine && !message.deleted && !isBuzz;
   const canDelete = !!onDelete && !message.deleted && (mine || canModerate);
 
   function startEdit() {
@@ -149,7 +150,15 @@ export function MessageItem({
           </div>
         </div>
       ) : (
-        message.body && <FormattedBody body={message.body} />
+        isBuzz ? (
+          <p data-buzz className="mt-0.5 inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-400/10 px-3 py-1 text-sm">
+            <span aria-hidden="true">📳</span>
+            <span className="font-extrabold tracking-wider text-amber-700 dark:text-amber-400">{message.body}</span>
+            <span className="text-muted">{mine ? "You buzzed the conversation" : "buzzed you"}</span>
+          </p>
+        ) : (
+          message.body && <FormattedBody body={message.body} />
+        )
       )}
       {message.files.length > 0 && (
         <ul aria-label="Files" className="mt-1 flex flex-wrap gap-2">

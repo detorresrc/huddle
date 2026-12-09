@@ -4,7 +4,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { canAccessChannel, channelMembers, messages, pinnedMessages, reactions, savedMessages } from "@huddle/db";
 import { REACTION_EMOJI_SET } from "@huddle/shared/emoji";
-import { channelTopic, MAX_PINS_PER_CHANNEL, MAX_SAVED_PER_USER, userTopic, type ReactionSummary } from "@huddle/shared/events";
+import { BUZZ_TEXT, channelTopic, MAX_PINS_PER_CHANNEL, MAX_SAVED_PER_USER, userTopic, type ReactionSummary } from "@huddle/shared/events";
 import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { getMessageDTO, getReactions, listChannelMessages, listNewerMessages, listThread } from "@/lib/messages";
@@ -13,7 +13,7 @@ import { deleteMessageById, editMessageBody, messageHistory } from "@/lib/messag
 import { notifyReaction } from "@/lib/notify";
 import { postMessage, type PostResult } from "@/lib/post-message";
 import { publish } from "@/lib/realtime";
-import { hit, tooFast, type LimitName } from "@/lib/rate-limit";
+import { hit, tooFast, waitText, type LimitName } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 
 const uuid = z.uuid();
@@ -213,4 +213,14 @@ export async function setChannelMuted(channelId: string, muted: boolean) {
     .onConflictDoUpdate({ target: [channelMembers.channelId, channelMembers.userId], set: { muted } });
   await publish(userTopic(user.id), { type: "channels.changed" });
   return { muted };
+}
+
+/** Buzz: shakes the screen of everyone in the conversation. Once per conversation every 30 seconds. */
+export async function sendBuzz(channelId: string): Promise<PostResult> {
+  const user = await requireUser();
+  await assertAccess(user.id, channelId);
+  if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
+  const r = hit("buzz", `${user.id}:${channelId}`);
+  if (!r.ok) return { error: `You can buzz again in ${waitText(r.retryAfterMs)}.` };
+  return postMessage(user.id, channelId, BUZZ_TEXT, null, [], "buzz");
 }

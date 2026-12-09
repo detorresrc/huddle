@@ -43,6 +43,7 @@ export async function editMessageBody(userId: string, channelId: string, message
   const msg = await loadMessage(channelId, messageId);
   if (!msg) return { error: "This message no longer exists" };
   if (msg.authorId !== userId) return { error: "You can only edit your own messages" };
+  if (msg.kind === "buzz") return { error: "A buzz can't be edited" };
 
   const text = body.trim();
   if (text.length > MAX_MESSAGE_LENGTH) return { error: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters)` };

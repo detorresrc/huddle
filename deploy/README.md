@@ -106,6 +106,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the Buzz release
+
+Adds one migration (a message kind column). Run the normal update.
+
 ### Upgrading to the sign-up, team management and rate limit release
 
 **Sign-ups become invite-only.** After this update, new accounts need a team invite link or an email invitation, or an address listed in `SIGNUP_ALLOWED_DOMAINS` or `ADMIN_EMAILS`. Existing accounts are not affected. To keep open sign-ups, add `SIGNUP_MODE=open` to `deploy/.env` before running `dc up -d --build`.

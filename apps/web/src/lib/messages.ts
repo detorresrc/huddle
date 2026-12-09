@@ -15,6 +15,7 @@ type Row = {
   authorName: string;
   authorImage: string | null;
   body: string;
+  kind: "text" | "buzz";
   createdAt: Date;
   threadRootId: string | null;
   editedAt: Date | null;
@@ -87,6 +88,7 @@ async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
     editedAt: r.editedAt ? r.editedAt.toISOString() : null,
     deleted: !!r.deletedAt,
     pin: r.deletedAt ? null : (pins.get(r.id) ?? null),
+    kind: r.kind,
     ...(r.deletedAt ? { body: "" } : {}),
   }));
 }
@@ -98,6 +100,7 @@ const columns = {
   authorName: user.name,
   authorImage: user.image,
   body: messages.body,
+  kind: messages.kind,
   createdAt: messages.createdAt,
   threadRootId: messages.threadRootId,
   editedAt: messages.editedAt,

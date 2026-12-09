@@ -19,6 +19,7 @@ export async function postMessage(
   body: string,
   threadRootId?: string | null,
   fileIds: string[] = [],
+  kind: "text" | "buzz" = "text",
 ): Promise<PostResult> {
   const text = body.trim();
   if (!text && fileIds.length === 0) return { error: "Message is empty" };
@@ -60,7 +61,7 @@ export async function postMessage(
   const row = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(messages)
-      .values({ channelId, authorId: userId, body: text, threadRootId: threadRootId ?? null })
+      .values({ channelId, authorId: userId, body: text, threadRootId: threadRootId ?? null, kind })
       .returning({ id: messages.id });
     if (fileIds.length > 0) {
       await tx
