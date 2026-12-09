@@ -40,7 +40,7 @@ export const unique = (prefix: string) => `${prefix}${Math.random().toString(36)
 
 export async function openChannel(page: Page, slug: string, name: string) {
   await page.goto(`/t/${slug}`);
-  await page.getByRole("navigation", { name: "Channels" }).getByRole("link", { name, exact: true }).click();
+  await page.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: new RegExp(`^${name}(\\s|$)`) }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
   await page.waitForSelector("textarea");
 }

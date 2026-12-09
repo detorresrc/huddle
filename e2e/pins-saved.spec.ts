@@ -41,7 +41,7 @@ test("saved messages are private and listed on the Saved page", async ({ browser
   const { slug } = fixture();
   const alice = await pageAs(browser, "alice");
   await alice.goto(`/t/${slug}`);
-  await alice.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: "general", exact: true }).click();
+  await alice.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: /^general(\s|$)/ }).click();
   await alice.waitForSelector("textarea");
   const word = unique("saveme");
   await send(alice, `${word} read this later`);
