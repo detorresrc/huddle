@@ -7,6 +7,8 @@ import { readDraft, writeDraft } from "@/lib/drafts";
 import { formatSize, uploadFile } from "@/lib/upload";
 import { EmojiPicker } from "./emoji-picker";
 import { VoiceRecorder } from "./voice-recorder";
+import { StatusDot, usePresence } from "./presence-provider";
+import { MentionedOutOfOffice } from "./status-notes";
 import { CloseIcon, PaperclipIcon, PollIcon, SmileIcon } from "./icons";
 
 type Person = { id: string; name: string };
@@ -227,7 +229,7 @@ export function Composer({
               }}
               className={`cursor-pointer px-3 py-1.5 text-sm ${i === highlight ? "bg-blue-500/15" : ""}`}
             >
-              @{p.name}
+              <MentionOption person={p} />
             </li>
           ))}
         </ul>
@@ -246,6 +248,7 @@ export function Composer({
           ))}
         </ul>
       )}
+      <MentionedOutOfOffice text={value} people={mentionCandidates} />
       {quote && (
         <div data-quote-draft className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-brand-500 bg-brand-50/70 px-3 py-1.5 text-sm dark:bg-brand-500/10">
           <div className="min-w-0 flex-1">
@@ -363,5 +366,17 @@ export function Composer({
         {error && <span role="alert" className="text-red-600">{error}</span>}
       </div>
     </div>
+  );
+}
+
+/** A mention suggestion: presence icon, name, and "Out of office" etc. when not available. */
+function MentionOption({ person }: { person: Person }) {
+  const { state, label } = usePresence(person.id);
+  return (
+    <span className="flex items-center gap-2">
+      <StatusDot userId={person.id} />
+      <span className="truncate">@{person.name}</span>
+      {state !== "available" && state !== "offline" && <span className="ml-auto shrink-0 text-xs opacity-60">{label}</span>}
+    </span>
   );
 }

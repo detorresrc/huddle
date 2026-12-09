@@ -28,6 +28,7 @@ import { MessageItem } from "./message-item";
 import { PinnedMessages } from "./pinned-messages";
 import { useRealtime } from "./realtime-provider";
 import { ThreadPanel } from "./thread-panel";
+import { DmStatusNote } from "./status-notes";
 
 const TYPING_TTL_MS = 4000;
 
@@ -58,6 +59,7 @@ export function ChatView({
   unread = null,
   initialMuted = false,
   initialPartnerReadAt,
+  dmPartner,
 }: {
   channelId: string;
   /** Heading content, e.g. a channel icon and name, or a person's name. */
@@ -90,6 +92,8 @@ export function ChatView({
    * Leave undefined in channels and group DMs.
    */
   initialPartnerReadAt?: string | null;
+  /** One-to-one DMs: the other person, for their out of office or status message above the message box. */
+  dmPartner?: { id: string; name: string };
 }) {
   const pathname = usePathname();
   const { subscribe, send, status, connectionId } = useRealtime();
@@ -571,6 +575,7 @@ export function ChatView({
         <p className="h-5 px-4 text-xs opacity-60" aria-live="polite">
           {mainTyping.length > 0 && `${mainTyping.join(", ")} ${mainTyping.length > 1 ? "are" : "is"} typing…`}
         </p>
+{dmPartner && !readOnly && <DmStatusNote userId={dmPartner.id} name={dmPartner.name} />}
 {readOnly ? (
           <p role="status" className="border-t border-black/10 bg-amber-500/10 p-4 text-center text-sm dark:border-white/15">
             This channel is archived. You can read it, but no one can post.

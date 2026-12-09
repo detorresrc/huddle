@@ -106,6 +106,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the availability and out of office release
+
+Adds two migrations (`0014`, `0015`). Run the normal update. Anyone who had paused notifications keeps them paused, now as Do not disturb until the same time. People who are idle for 5 minutes now show as Away.
+
 ### Upgrading to the polls, quote reply and reminders release
 
 Adds one migration (`0013`: polls, quotes, reminders and link previews). Run the normal update. Link previews make the server fetch the linked web pages, so the VPS needs outbound HTTP/HTTPS access; it never fetches private or internal addresses.

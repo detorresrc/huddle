@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatClock, inQuietHours, parseClock, shouldHoldPush } from "./quiet";
 
-const prefs = { dndUntil: null, quietStart: null, quietEnd: null, timeZone: null };
+const prefs = { availability: null, availabilityUntil: null, quietStart: null, quietEnd: null, timeZone: null };
 
 describe("inQuietHours", () => {
   it("is off when not set or start equals end", () => {
@@ -31,10 +31,13 @@ describe("inQuietHours", () => {
 });
 
 describe("shouldHoldPush", () => {
-  it("holds while do not disturb is on", () => {
+  it("holds while Do not disturb is on, until it resets", () => {
     const now = new Date("2026-03-02T10:00:00Z");
-    expect(shouldHoldPush({ ...prefs, dndUntil: new Date("2026-03-02T11:00:00Z") }, now)).toBe(true);
-    expect(shouldHoldPush({ ...prefs, dndUntil: new Date("2026-03-02T09:00:00Z") }, now)).toBe(false);
+    expect(shouldHoldPush({ ...prefs, availability: "dnd" }, now)).toBe(true);
+    expect(shouldHoldPush({ ...prefs, availability: "dnd", availabilityUntil: new Date("2026-03-02T11:00:00Z") }, now)).toBe(true);
+    expect(shouldHoldPush({ ...prefs, availability: "dnd", availabilityUntil: new Date("2026-03-02T09:00:00Z") }, now)).toBe(false);
+    // Busy and the other availabilities still get notifications.
+    expect(shouldHoldPush({ ...prefs, availability: "busy" }, now)).toBe(false);
   });
 });
 

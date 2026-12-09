@@ -50,6 +50,7 @@ export default async function ChannelPage({
   let placeholder = `Message #${channel.name}`;
   let mentionable: { id: string; name: string }[] = [];
   let members: { id: string; name: string }[] = [];
+  let dmPartner: { id: string; name: string } | undefined;
 
   if (channel.type === "public") {
     mentionable = (await listTeamMembers(membership.team.id)).filter((m) => m.id !== user.id);
@@ -60,6 +61,7 @@ export default async function ChannelPage({
   if (channel.type === "dm") {
     const title = await getDmTitle(channel.id, user.id);
     const others = members.filter((m) => m.id !== user.id);
+    if (!isGroupDm && others.length === 1) dmPartner = others[0];
     label = (
       <>
         {!isGroupDm && others.length === 1 && <StatusDot userId={others[0].id} />} {title}
@@ -107,6 +109,7 @@ export default async function ChannelPage({
       unread={around ? null : readState.unread}
       initialMuted={readState.muted}
       initialPartnerReadAt={partnerRead}
+      dmPartner={dmPartner}
     />
   );
 }

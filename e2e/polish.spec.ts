@@ -138,7 +138,7 @@ test("a muted channel hides its unread count but still shows mentions", async ({
   await expect(link.getByLabel("2 unread")).toBeVisible();
 });
 
-test("status and do not disturb show to teammates", async ({ browser }) => {
+test("status message and do not disturb show to teammates", async ({ browser }) => {
   const { slug, alice: aliceName, bob: bobName } = fixture();
   const alice = await pageAs(browser, "alice");
   await alice.goto(`/t/${slug}`);
@@ -156,26 +156,36 @@ test("status and do not disturb show to teammates", async ({ browser }) => {
   await bob.waitForSelector("textarea");
   const dm = bob.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: new RegExp(aliceName) });
 
-  await alice.getByRole("button", { name: "Set a status" }).click();
-  const menu = alice.getByRole("dialog", { name: "Status" });
-  await menu.getByRole("button", { name: /On holiday/ }).click();
-  await menu.getByRole("button", { name: "Save status" }).click();
-  await expect(menu).toBeHidden();
+  await alice.locator("[data-status-menu]").click();
+  const menu = alice.getByRole("dialog", { name: "Status", exact: true });
+  await menu.getByRole("button", { name: "Set status message" }).click();
+  const messageDialog = alice.getByRole("dialog", { name: "Status message" });
+  await messageDialog.getByRole("button", { name: /On holiday/ }).click();
+  await messageDialog.getByRole("button", { name: "Save status" }).click();
+  await expect(messageDialog).toBeHidden();
 
   // Bob sees it live: in the sidebar and next to Alice's messages.
   await expect(dm.getByRole("img", { name: "Status: 🌴 On holiday" })).toBeVisible();
   await expect(messageWith(bob, "status check").getByRole("img", { name: "Status: 🌴 On holiday" })).toBeVisible();
 
-  // Pausing notifications shows a moon.
+  // Do not disturb for an hour: Bob sees it, and Alice's menu says when it resets.
   await alice.getByRole("button", { name: /On holiday/ }).click();
-  await menu.getByRole("button", { name: "1 hour" }).click();
-  await expect(menu.getByRole("status")).toContainText("Paused until");
-  await expect(dm.getByRole("img", { name: "Notifications paused" })).toBeVisible();
+  await menu.getByLabel("Reset after").selectOption("1h");
+  await menu.getByRole("radio", { name: "Do not disturb" }).click();
+  await expect(menu).toBeHidden();
+  await expect(dm.getByRole("img", { name: "Do not disturb" })).toBeVisible();
+  await alice.locator("[data-status-menu]").click();
+  await expect(menu.getByRole("radio", { name: /Do not disturb/ })).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("radio", { name: /Do not disturb/ })).toContainText("until");
 
-  // Clear both; it disappears for Bob, and survives a reload as cleared.
-  await menu.getByRole("button", { name: "Resume" }).click();
-  await menu.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(dm.getByRole("img", { name: /Status:|Notifications paused/ })).toHaveCount(0);
+  // Back to automatic, and clear the message; it disappears for Bob, and survives a reload as cleared.
+  await menu.getByRole("radio", { name: /Available/ }).click();
+  await expect(dm.getByRole("img", { name: "Available" })).toBeVisible();
+  await alice.locator("[data-status-menu]").click();
+  await menu.getByRole("button", { name: /Edit status message/ }).click();
+  await messageDialog.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(messageDialog).toBeHidden();
+  await expect(dm.getByRole("img", { name: /Status:|Do not disturb/ })).toHaveCount(0);
   await bob.reload();
   await expect(bob.getByRole("navigation", { name: "Channels" }).getByRole("link", { name: new RegExp(aliceName) }).getByRole("img", { name: /Status:/ })).toHaveCount(0);
 });

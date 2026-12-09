@@ -25,7 +25,8 @@ export function MobileShell({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenOn(null);
+      // A dialog opened from the sidebar (status message, out of office) closes first.
+      if (e.key === "Escape" && !document.querySelector('[aria-modal="true"]')) setOpenOn(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

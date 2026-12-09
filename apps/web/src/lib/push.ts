@@ -57,7 +57,8 @@ export async function sendPush(recipients: string[], payload: PushPayload) {
     const quiet = await db
       .select({
         userId: userPreferences.userId,
-        dndUntil: userPreferences.dndUntil,
+        availability: userPreferences.availability,
+        availabilityUntil: userPreferences.availabilityUntil,
         quietStart: userPreferences.quietStart,
         quietEnd: userPreferences.quietEnd,
         timeZone: userPreferences.timeZone,

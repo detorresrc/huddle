@@ -29,6 +29,8 @@ const env = {
   RATE_LIMIT_SCALE: "10",
   // Shorter than production so the "goes offline" test doesn't wait long.
   PRESENCE_GRACE_MS: "1000",
+  // "Away" after 6 seconds without activity instead of 5 minutes, so the idle test is quick.
+  PRESENCE_AWAY_MS: "6000",
   // 127.0.0.1 rather than localhost: LiveKit is bound to IPv4 only.
   LIVEKIT_PUBLIC_URL: "ws://127.0.0.1:7880",
   LIVEKIT_API_URL: "http://127.0.0.1:7880",

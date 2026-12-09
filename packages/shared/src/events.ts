@@ -1,4 +1,5 @@
 /** Wire types shared by the web app and the realtime gateway. */
+import type { Availability } from "./presence";
 
 /** emoji -> ids of users who reacted with it */
 export type ReactionSummary = Record<string, string[]>;
@@ -61,14 +62,20 @@ export interface PollDTO {
   closed: boolean;
 }
 
-/** A person's status and do-not-disturb, as shown to their teams. */
+/** A person's status message, availability and out of office, as shown to their teams. */
 export interface PersonStatus {
   emoji: string | null;
   text: string | null;
-  /** When the status clears itself (ISO), or null to keep it. */
+  /** When the status message clears itself (ISO), or null to keep it. */
   expiresAt: string | null;
-  /** Notifications paused until this time (ISO). */
-  dndUntil: string | null;
+  /** Show the status message to people who open a chat with this person. */
+  showWhenMessaged: boolean;
+  /** The availability they chose; null means automatic (Available, or Away when idle). */
+  availability: Availability | null;
+  /** When the chosen availability resets to automatic (ISO), or null to keep it. */
+  availabilityUntil: string | null;
+  /** Out of office, when turned on. `start`/`end` (ISO) limit it to a time period. */
+  outOfOffice: { message: string; start: string | null; end: string | null } | null;
 }
 
 export type ChannelEvent =
@@ -91,18 +98,18 @@ export type ChannelEvent =
       authorName: string;
       preview: string;
       mention: boolean;
-      /** A Buzz this person should feel (shake and sound). Not sent when they muted the conversation or paused notifications. */
+      /** A Buzz this person should feel (shake and sound). Not sent when they muted the conversation or are on Do not disturb. */
       buzz?: boolean;
       /** Where it happened, e.g. "#general" or "a direct message". */
       where?: string;
     }
   /** Sent on `user:<id>`: the activity feed changed; `unread` is the new unread count. */
   | { type: "notification.created"; unread: number }
-  /** Sent on `presence:<teamId>` right after subscribing: who in the team is online now. */
-  | { type: "presence.snapshot"; online: string[] }
-  /** Sent on `presence:<teamId>`: someone came online or went offline. */
-  | { type: "presence.changed"; userId: string; online: boolean }
-  /** Sent on `presence:<teamId>`: someone changed their status or do-not-disturb. */
+  /** Sent on `presence:<teamId>` right after subscribing: who in the team is online now, and who of them is idle. */
+  | { type: "presence.snapshot"; online: string[]; idle: string[] }
+  /** Sent on `presence:<teamId>`: someone came online, went offline, or became idle or active again. */
+  | { type: "presence.changed"; userId: string; online: boolean; idle?: boolean }
+  /** Sent on `presence:<teamId>`: someone changed their status message, availability or out of office. */
   | { type: "status.changed"; userId: string; status: PersonStatus }
   /** Sent on `user:<id>`: the user saved or unsaved a message (keeps their other tabs in sync). */
   | { type: "saved.changed"; messageId: string; saved: boolean };
@@ -111,7 +118,9 @@ export type ChannelEvent =
 export type ClientMessage =
   | { type: "subscribe"; topic: string }
   | { type: "unsubscribe"; topic: string }
-  | { type: "typing"; topic: string; threadRootId?: string | null };
+  | { type: "typing"; topic: string; threadRootId?: string | null }
+  /** This tab has had no activity for a while (or has again). Someone is idle when all their tabs are. */
+  | { type: "idle"; idle: boolean };
 
 /** Frames the gateway sends to the browser. */
 export interface ServerFrame {
