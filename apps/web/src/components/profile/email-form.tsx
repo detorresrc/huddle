@@ -27,16 +27,19 @@ export function EmailForm({ email, emailEnabled }: { email: string; emailEnabled
     return (
       <div className="space-y-1 text-sm">
         <p>{email}</p>
-        <p className="opacity-70">Changing your email needs a confirmation email, and email isn&apos;t set up on this server. Ask your administrator.</p>
+        <p className="text-muted">Changing your email needs a confirmation email, and email isn&apos;t set up on this server. Ask your administrator.</p>
       </div>
     );
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-2">
-      <p className="text-sm">Current address: <strong>{email}</strong></p>
+      <p className="flex flex-wrap items-center gap-2 rounded-lg bg-surface px-3 py-2 text-sm">
+        <span className="text-muted">Current address</span>
+        <strong className="font-medium">{email}</strong>
+      </p>
       <label className="block space-y-1 text-sm">
-        <span className="opacity-70">New email address</span>
+        <span className="font-medium">New email address</span>
         <input name="email" type="email" required autoComplete="email" className="input" />
       </label>
       <div className="flex flex-wrap items-center gap-3">

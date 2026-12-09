@@ -39,12 +39,12 @@ export function ProfilePicture({ name, image }: { name: string; image: string | 
             {busy ? "Saving…" : image ? "Change picture" : "Upload picture"}
           </button>
           {image && (
-            <button type="button" disabled={busy} onClick={remove} className="rounded-lg border border-black/15 px-4 py-2 text-sm hover:bg-black/5 dark:border-white/20">
+            <button type="button" disabled={busy} onClick={remove} className="btn-secondary">
               Remove
             </button>
           )}
         </div>
-        <p className="text-xs opacity-60">PNG, JPEG, GIF or WebP, up to 2 MB. Square pictures look best.</p>
+        <p className="text-xs text-muted">PNG, JPEG, GIF or WebP, up to 2 MB. Square pictures look best.</p>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       </div>
       <input
