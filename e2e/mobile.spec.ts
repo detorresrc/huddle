@@ -12,7 +12,7 @@ test("phone layout: sidebar drawer and no sideways scrolling", async ({ browser 
   await expect(sidebar).not.toBeInViewport();
   await page.getByRole("button", { name: "Open menu" }).click();
   await expect(sidebar).toBeInViewport();
-  await sidebar.getByRole("link", { name: "general", exact: true }).click();
+  await sidebar.getByRole("link", { name: /^general(\s|$)/ }).click();
   await expect(sidebar).not.toBeInViewport(); // navigating closes it
   await page.waitForSelector("textarea");
   expect(await overflow(page)).toBe(0);

@@ -18,7 +18,8 @@ import { SidebarSync } from "@/components/sidebar-sync";
 import { BuzzListener } from "@/components/buzz-listener";
 import { listArchivedChannels, listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
 import { getMembership, requireUser } from "@/lib/session";
-import { getUnreadActivityCount, getUnreadCounts } from "@/lib/unread";
+import { getUnreadActivityCount, getUnreadCounts, myTeamsWithUnread } from "@/lib/unread";
+import { TeamSwitcher } from "@/components/team-switcher";
 
 export default async function TeamLayout({
   children,
@@ -33,7 +34,7 @@ export default async function TeamLayout({
   if (!membership) notFound();
   const { team, role } = membership;
 
-  const [list, archived, dms, people, counts, activity, statuses] = await Promise.all([
+  const [list, archived, dms, people, counts, activity, statuses, myTeams] = await Promise.all([
     listSidebarChannels(team.id, user.id),
     listArchivedChannels(team.id, user.id),
     listDms(team.id, user.id),
@@ -41,6 +42,7 @@ export default async function TeamLayout({
     getUnreadCounts(team.id, user.id),
     getUnreadActivityCount(user.id),
     teamStatuses(team.id),
+    myTeamsWithUnread(user.id),
   ]);
 
   const canInvite = role === "owner" || role === "admin";
@@ -55,8 +57,8 @@ export default async function TeamLayout({
       teamName={team.name}
       sidebar={<>
         <div className="pr-8 md:pr-0">
-          <Link href="/teams" className="text-xs opacity-60 hover:underline">All teams</Link>
-          <h2 className="truncate text-lg font-semibold">{team.name}</h2>
+          <h2 className="sr-only">{team.name}</h2>
+          <TeamSwitcher current={{ name: team.name, slug, role }} teams={myTeams} />
         </div>
 
         <form role="search" action={`/t/${slug}/search`} className="relative">

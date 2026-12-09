@@ -62,3 +62,28 @@ export async function channelReadState(channelId: string, userId: string) {
     muted: !!r?.muted,
   };
 }
+
+/**
+ * The person's teams for the team switcher, each with how many messages they haven't read
+ * there (muted conversations left out, as in the sidebar).
+ */
+export async function myTeamsWithUnread(userId: string) {
+  const rows = await db.execute<{ id: string; name: string; slug: string; role: string; unread: number }>(sql`
+    select t.id, t.name, t.slug, tm.role,
+      (select count(*)::int
+        from messages m
+        join channels c on c.id = m.channel_id and c.team_id = t.id
+        left join channel_members cm on cm.channel_id = c.id and cm.user_id = ${userId}
+        where m.author_id <> ${userId}
+          and m.deleted_at is null
+          and m.created_at > coalesce(cm.last_read_at, tm.joined_at)
+          and (c.type = 'public' or cm.user_id is not null)
+          and coalesce(cm.muted, false) = false
+      ) as unread
+    from team_members tm
+    join teams t on t.id = tm.team_id
+    where tm.user_id = ${userId}
+    order by lower(t.name)
+  `);
+  return [...rows];
+}

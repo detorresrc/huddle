@@ -3,35 +3,13 @@ import { eq, sql } from "drizzle-orm";
 import { teamMembers, teams } from "@huddle/db";
 import { createTeam } from "@/app/actions";
 import { AppHeader } from "@/components/app-header";
+import { TeamTile } from "@/components/team-tile";
 import { CreateTeamForm } from "@/components/create-team-form";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { canCreateTeams } from "@/lib/signup-policy";
 
 const ROLE_LABEL = { owner: "Owner", admin: "Admin", member: "Member" } as const;
-
-/** A team's initials on a colour picked from its name, like a profile picture. */
-function TeamTile({ name }: { name: string }) {
-  const initials =
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() ?? "")
-      .join("") || "?";
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const hue = hash % 360;
-  return (
-    <span
-      aria-hidden="true"
-      style={{ background: `linear-gradient(135deg, hsl(${hue} 70% 55%), hsl(${(hue + 30) % 360} 65% 42%))` }}
-      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-base font-semibold text-white shadow-sm"
-    >
-      {initials}
-    </span>
-  );
-}
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -118,10 +96,10 @@ export default async function TeamsPage() {
           )}
         </section>
 
-        <section aria-labelledby="new-team" className="grid gap-4 md:grid-cols-5">
+        <section id="new-team" aria-labelledby="new-team-heading" className="scroll-mt-24 grid gap-4 md:grid-cols-5">
           <div className="card space-y-4 p-6 md:col-span-3">
             <div className="space-y-1">
-              <h2 id="new-team" className="text-lg font-semibold">Create a team</h2>
+              <h2 id="new-team-heading" className="text-lg font-semibold">Create a team</h2>
               <p className="text-sm text-muted">You&apos;ll be the owner. A #general channel is set up for you, and you can invite people right away.</p>
             </div>
             {mayCreate ? (
