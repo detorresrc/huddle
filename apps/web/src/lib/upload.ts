@@ -1,12 +1,13 @@
 import type { FileDTO } from "@huddle/shared/events";
 
 /** Uploads a file with progress. Resolves with the stored file or rejects with a readable message. */
-export function uploadFile(channelId: string, file: File, onProgress: (fraction: number) => void) {
+export function uploadFile(channelId: string, file: File, onProgress: (fraction: number) => void, extra: { durationMs?: number } = {}) {
   return new Promise<FileDTO>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/channels/${channelId}/files`);
     xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
     xhr.setRequestHeader("content-type", file.type || "application/octet-stream");
+    if (extra.durationMs) xhr.setRequestHeader("x-duration-ms", String(Math.round(extra.durationMs)));
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };

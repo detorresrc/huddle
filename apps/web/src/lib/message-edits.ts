@@ -83,9 +83,11 @@ export async function deleteMessageById(userId: string, channelId: string, messa
     await tx.delete(messageEdits).where(eq(messageEdits.messageId, messageId));
     await tx.delete(savedMessages).where(eq(savedMessages.messageId, messageId));
     await tx.delete(notifications).where(sql`${notifications.data}->>'messageId' = ${messageId}`);
-    return tx.delete(files).where(eq(files.messageId, messageId)).returning({ storageKey: files.storageKey });
+    return tx.delete(files).where(eq(files.messageId, messageId)).returning({ storageKey: files.storageKey, thumbKey: files.thumbKey });
   });
-  for (const f of removedFiles) await removeFile(f.storageKey).catch((e) => console.error("file delete failed", e));
+  for (const f of removedFiles) {
+    for (const key of [f.storageKey, f.thumbKey]) if (key) await removeFile(key).catch((e) => console.error("file delete failed", e));
+  }
 
   const topic = channelTopic(channelId);
   if (msg.threadRootId) {

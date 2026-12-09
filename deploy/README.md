@@ -106,6 +106,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the app, photos and voice messages release
+
+Adds one migration (thumbnail, photo size and voice length columns). Run the normal update. Thumbnails for existing photos are made the first time each is viewed. To use **Add to Home Screen** on iPhone, open the site in Safari over HTTPS (the normal setup).
+
 ### Upgrading to the Buzz release
 
 Adds one migration (a message kind column). Run the normal update.

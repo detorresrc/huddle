@@ -1,4 +1,29 @@
-// Service worker for web push. Shows a notification unless the app is already in view.
+// Service worker: web push, and an offline page for the installed app.
+// Everything else goes to the network as usual; nothing private is cached.
+
+const OFFLINE_CACHE = "huddle-offline-v1";
+const OFFLINE_ASSETS = ["/offline.html", "/icons/icon-192.png"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(OFFLINE_CACHE).then((c) => c.addAll(OFFLINE_ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) if (key !== OFFLINE_CACHE) await caches.delete(key);
+      await self.clients.claim();
+    })(),
+  );
+});
+
+// Page loads that fail because there's no connection show the offline page.
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") return;
+  event.respondWith(fetch(event.request).catch(async () => (await caches.match("/offline.html")) || Response.error()));
+});
+
+// Push: show a notification unless the app is already in view.
 self.addEventListener("push", (event) => {
   let data = {};
   try {

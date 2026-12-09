@@ -5,6 +5,7 @@ import { ActionForm } from "@/components/action-form";
 import { RealtimeProvider } from "@/components/realtime-provider";
 import { SignOutButton } from "@/components/sign-out-button";
 import { PushToggle } from "@/components/push-toggle";
+import { InstallApp } from "@/components/install-app";
 import { MobileShell } from "@/components/mobile-shell";
 import { SearchIcon } from "@/components/icons";
 import { PresenceProvider } from "@/components/presence-provider";
@@ -83,6 +84,7 @@ export default async function TeamLayout({
           </Link>
         )}
 
+        <InstallApp />
         <PushToggle />
         <StatusMenu userId={user.id} />
         <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs dark:border-white/15">

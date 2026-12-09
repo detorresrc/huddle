@@ -1,10 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type MessageDTO } from "@huddle/shared/events";
+import { INLINE_AUDIO_TYPES, INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type FileDTO, type MessageDTO } from "@huddle/shared/events";
 import { formatSize } from "@/lib/upload";
 import { EditedLabel } from "./edit-history";
 import { EmojiPicker } from "./emoji-picker";
+import { PhotoViewer } from "./photo-viewer";
+import { VoicePlayer } from "./voice-player";
 import { FormattedBody } from "./formatted-body";
 import { AvatarWithPresence, StatusBadge } from "./presence-provider";
 import { BookmarkIcon, FileIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
@@ -160,31 +162,7 @@ export function MessageItem({
           message.body && <FormattedBody body={message.body} />
         )
       )}
-      {message.files.length > 0 && (
-        <ul aria-label="Files" className="mt-1 flex flex-wrap gap-2">
-          {message.files.map((f) =>
-            (INLINE_IMAGE_TYPES as readonly string[]).includes(f.mimeType) ? (
-              <li key={f.id} className="min-w-0 max-w-full sm:max-w-xs">
-                <a href={`/api/files/${f.id}`} target="_blank" rel="noopener noreferrer" className="block">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/files/${f.id}`} alt={f.name} loading="lazy" className="max-h-60 max-w-full rounded-lg border border-black/10 dark:border-white/20" />
-                </a>
-              </li>
-            ) : (
-              <li key={f.id}>
-                <a
-                  href={`/api/files/${f.id}?download=1`}
-                  className="flex items-center gap-2 rounded-lg border border-black/15 px-3 py-2 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
-                >
-                  <FileIcon size={18} className="inline-block shrink-0 opacity-70" />
-                  <span className="max-w-48 truncate">{f.name}</span>
-                  <span className="text-xs opacity-60">{formatSize(f.size)}</span>
-                </a>
-              </li>
-            ),
-          )}
-        </ul>
-      )}
+      {message.files.length > 0 && <Attachments files={message.files} author={message.authorName} />}
 
       {(chips.length > 0 || message.replyCount > 0) && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -278,5 +256,71 @@ export function MessageItem({
         <EmojiPicker anchor={fullPicker} label="Add a reaction" onPick={(e) => onReact(message.id, e)} onClose={() => setFullPicker(null)} />
       )}
     </li>
+  );
+}
+
+const isImage = (f: FileDTO) => (INLINE_IMAGE_TYPES as readonly string[]).includes(f.mimeType);
+const isAudio = (f: FileDTO) => (INLINE_AUDIO_TYPES as readonly string[]).includes(f.mimeType);
+
+/** A message's files: photos as thumbnails (tap for full screen), audio as a player, the rest as downloads. */
+function Attachments({ files, author }: { files: FileDTO[]; author: string }) {
+  const [viewing, setViewing] = useState<number | null>(null);
+  const photos = files.filter(isImage);
+  const single = photos.length === 1;
+  return (
+    <div className="mt-1 space-y-2">
+      {photos.length > 0 && (
+        <ul aria-label="Photos" className={single ? "" : "grid max-w-md grid-cols-2 gap-1.5 sm:grid-cols-3"}>
+          {photos.map((f, i) => {
+            const ratio = f.width && f.height ? f.width / f.height : undefined;
+            return (
+              <li key={f.id} className={single ? "max-w-full sm:max-w-sm" : ""}>
+                <button
+                  type="button"
+                  onClick={() => setViewing(i)}
+                  aria-label={`Open photo ${f.name}`}
+                  className="group/photo relative block overflow-hidden rounded-xl border border-black/10 bg-black/5 dark:border-white/15 dark:bg-white/5"
+                  style={single && ratio ? { aspectRatio: String(ratio), width: Math.min(384, Math.round(240 * ratio)), maxWidth: "100%" } : undefined}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/files/${f.id}?variant=thumb`}
+                    alt={f.name}
+                    loading="lazy"
+                    decoding="async"
+                    className={single ? (ratio ? "h-full w-full object-cover" : "max-h-60 max-w-full") : "aspect-square h-full w-full object-cover"}
+                  />
+                  <span aria-hidden="true" className="absolute inset-0 bg-black/0 transition-colors group-hover/photo:bg-black/10" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {files.filter(isAudio).map((f) => (
+        <VoicePlayer key={f.id} id={f.id} name={f.name} durationMs={f.durationMs} voice={!!f.durationMs} />
+      ))}
+      {files.some((f) => !isImage(f) && !isAudio(f)) && (
+        <ul aria-label="Files" className="flex flex-wrap gap-2">
+          {files
+            .filter((f) => !isImage(f) && !isAudio(f))
+            .map((f) => (
+              <li key={f.id}>
+                <a
+                  href={`/api/files/${f.id}?download=1`}
+                  className="flex items-center gap-2 rounded-lg border border-black/15 px-3 py-2 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+                >
+                  <FileIcon size={18} className="inline-block shrink-0 opacity-70" />
+                  <span className="max-w-48 truncate">{f.name}</span>
+                  <span className="text-xs opacity-60">{formatSize(f.size)}</span>
+                </a>
+              </li>
+            ))}
+        </ul>
+      )}
+      {viewing !== null && (
+        <PhotoViewer photos={photos.map((p) => ({ ...p, caption: `From ${author}` }))} start={viewing} onClose={() => setViewing(null)} />
+      )}
+    </div>
   );
 }

@@ -84,7 +84,9 @@ export async function deleteTeamCompletely(teamId: string, teamName: string) {
   const channelIds = await teamChannelIds(teamId);
   const memberIds = (await db.select({ id: teamMembers.userId }).from(teamMembers).where(eq(teamMembers.teamId, teamId))).map((m) => m.id);
   const storageKeys = channelIds.length
-    ? (await db.select({ key: files.storageKey }).from(files).where(inArray(files.channelId, channelIds))).map((f) => f.key)
+    ? (await db.select({ key: files.storageKey, thumb: files.thumbKey }).from(files).where(inArray(files.channelId, channelIds))).flatMap((f) =>
+        f.thumb ? [f.key, f.thumb] : [f.key],
+      )
     : [];
   await leaveTeamCalls(teamId, memberIds);
   await db.transaction(async (tx) => {

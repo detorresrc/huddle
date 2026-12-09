@@ -440,6 +440,18 @@ export function ChatView({
               {muted ? <BellOffIcon /> : <BellIcon />}
             </button>
             <PinnedMessages channelId={channelId} version={pinVersion} onUnpin={readOnly ? undefined : handleUnpin} />
+            <Link
+              href={`${pathname}/files`}
+              aria-label="Photos and files"
+              title="Photos and files"
+              className="flex items-center rounded-lg border border-black/15 px-2 py-1 text-sm hover:bg-black/5 dark:border-white/20 dark:hover:bg-white/10"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+              </svg>
+            </Link>
             {headerExtra}
             {status !== "open" && (
               <span className="whitespace-nowrap text-xs text-amber-600" role="status">

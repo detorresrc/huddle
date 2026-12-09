@@ -4,7 +4,9 @@ import { z } from "zod";
 import { canAccessChannel, files } from "@huddle/db";
 import { ARCHIVED_ERROR, isArchived } from "@/lib/channels";
 import { db } from "@/lib/db";
-import { cleanupOrphans, sanitizeFileName, sniffImageType, toFileDTO } from "@/lib/files";
+import { INLINE_IMAGE_TYPES, MAX_VOICE_SECONDS } from "@huddle/shared/events";
+import { cleanupOrphans, sanitizeFileName, sniffAudioType, sniffImageType, toFileDTO } from "@/lib/files";
+import { makeThumbnail } from "@/lib/thumbnails";
 import { hit, tooFast } from "@/lib/rate-limit";
 import { getSession } from "@/lib/session";
 import { maxUploadBytes, readHead, removeFile, saveStream, TooLargeError } from "@/lib/storage";
@@ -62,14 +64,37 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
     return Response.json({ error: "empty file" }, { status: 400 });
   }
 
-  // Trust an image type only if the content matches it.
+  // Trust an image or audio type only if the content matches it.
   const claimed = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-  const sniffed = sniffImageType(await readHead(key));
-  const mimeType = sniffed ?? (claimed.startsWith("image/") || !claimed ? "application/octet-stream" : claimed.slice(0, 100));
+  const head = await readHead(key);
+  const sniffed = sniffImageType(head) ?? sniffAudioType(head);
+  const mimeType =
+    sniffed ?? (claimed.startsWith("image/") || claimed.startsWith("audio/") || !claimed ? "application/octet-stream" : claimed.slice(0, 100));
+
+  // Voice messages: the recorder knows the length (recorded WebM files often don't say).
+  const rawDuration = Number(req.headers.get("x-duration-ms"));
+  const durationMs =
+    mimeType.startsWith("audio/") && Number.isFinite(rawDuration) && rawDuration > 0
+      ? Math.min(Math.round(rawDuration), MAX_VOICE_SECONDS * 1000)
+      : null;
+
+  // Photos: their size, and a thumbnail for the chat view.
+  const image = (INLINE_IMAGE_TYPES as readonly string[]).includes(mimeType) ? await makeThumbnail(key, mimeType, size) : null;
 
   const [row] = await db
     .insert(files)
-    .values({ storageKey: key, name, mimeType, size, uploadedBy: session.user.id, channelId })
+    .values({
+      storageKey: key,
+      name,
+      mimeType,
+      size,
+      uploadedBy: session.user.id,
+      channelId,
+      durationMs,
+      width: image?.width ?? null,
+      height: image?.height ?? null,
+      thumbKey: image?.thumbKey ?? null,
+    })
     .returning();
 
   void cleanupOrphans(session.user.id).catch((e) => console.error("orphan cleanup failed", e));
