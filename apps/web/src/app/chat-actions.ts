@@ -35,6 +35,7 @@ export async function sendMessage(
   body: string,
   threadRootId?: string | null,
   fileIds: string[] = [],
+  quotedMessageId?: string | null,
 ): Promise<PostResult> {
   const user = await requireUser();
   await assertAccess(user.id, channelId);
@@ -42,7 +43,8 @@ export async function sendMessage(
   if (slow) return { error: slow };
   if (await isArchived(channelId)) return { error: ARCHIVED_ERROR };
   if (!fileIds.every((id) => uuid.safeParse(id).success)) return { error: "Invalid attachment" };
-  return postMessage(user.id, channelId, body, threadRootId, fileIds);
+  if (quotedMessageId && !uuid.safeParse(quotedMessageId).success) return { error: "Invalid reply" };
+  return postMessage(user.id, channelId, body, threadRootId, fileIds, "text", { quotedMessageId: quotedMessageId ?? null });
 }
 
 export async function toggleReaction(

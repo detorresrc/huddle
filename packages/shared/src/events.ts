@@ -35,8 +35,30 @@ export interface MessageDTO {
   deleted: boolean;
   /** Set when the message is pinned to its channel. `byName` is null if that account was deleted. */
   pin: { byName: string | null; at: string } | null;
-  /** "buzz": a Buzz, shown as "BUZZ!!!" and not editable. */
-  kind: "text" | "buzz";
+  /** "buzz": a Buzz, shown as "BUZZ!!!" and not editable. "poll": see `poll`. */
+  kind: "text" | "buzz" | "poll";
+  /** A quoted message (reply with quote). `deleted` when the original is gone. */
+  quote: { id: string; authorName: string; preview: string; deleted: boolean } | null;
+  /** A forwarded copy: who wrote the original. */
+  forwardedFromName: string | null;
+  /** Preview card for the first link, once it has been fetched. */
+  linkPreview: LinkPreviewDTO | null;
+  /** Polls: options with who voted for each. */
+  poll: PollDTO | null;
+}
+
+export interface LinkPreviewDTO {
+  url: string;
+  title: string;
+  description: string | null;
+  imageUrl: string | null;
+  siteName: string | null;
+}
+
+export interface PollDTO {
+  options: { id: string; text: string; voters: string[] }[];
+  multiple: boolean;
+  closed: boolean;
 }
 
 /** A person's status and do-not-disturb, as shown to their teams. */
@@ -57,6 +79,8 @@ export type ChannelEvent =
   /** A message was removed. `rootReplyCount` is the root's new count when a reply was removed. */
   | { type: "message.deleted"; messageId: string; threadRootId: string | null; rootReplyCount?: number }
   | { type: "typing"; userId: string; userName: string; threadRootId?: string | null }
+  /** Sent on `channel:<id>` for one-to-one DMs: someone read the conversation up to `at`. */
+  | { type: "message.read"; userId: string; at: string }
   /** Sent on `user:<id>`: the user's channel list changed (added to a channel, new DM). */
   | { type: "channels.changed" }
   /** Sent on `user:<id>`: a message was posted in a channel the user can see. */
@@ -104,6 +128,8 @@ export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"
 export const MAX_MESSAGE_LENGTH = 4000;
 export const MAX_STATUS_LENGTH = 100;
 export const BUZZ_TEXT = "BUZZ!!!";
+export const MAX_POLL_OPTIONS = 10;
+export const MAX_POLL_OPTION_LENGTH = 100;
 /** Seconds before the same person can buzz the same conversation again. */
 export const BUZZ_COOLDOWN_SECONDS = 30;
 export const MAX_ATTACHMENTS = 10;

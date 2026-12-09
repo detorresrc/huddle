@@ -102,6 +102,26 @@ export const RepeatIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const PollIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 20h16M7 16V9M12 16V5M17 16v-4" />
+  </Icon>
+);
+
+export const ForwardIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m15 17 5-5-5-5" />
+    <path d="M4 18v-2a4 4 0 0 1 4-4h12" />
+  </Icon>
+);
+
+export const QuoteIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 21c3 0 7-1 7-8V5H3v7h4c0 4-2 6-4 6z" />
+    <path d="M14 21c3 0 7-1 7-8V5h-7v7h4c0 4-2 6-4 6z" />
+  </Icon>
+);
+
 export const PencilIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z" />

@@ -1,6 +1,6 @@
 import "server-only";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, open, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform, type Readable } from "node:stream";
@@ -55,6 +55,13 @@ export async function saveBuffer(key: string, data: Buffer) {
   const target = filePath(key);
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, data, { flag: "wx" });
+}
+
+/** Copies a stored file to a new key (forwarding keeps each message's files separate). */
+export async function copyStored(fromKey: string, toKey: string) {
+  const target = filePath(toKey);
+  await mkdir(path.dirname(target), { recursive: true });
+  await copyFile(filePath(fromKey), target);
 }
 
 export async function fileSize(key: string) {

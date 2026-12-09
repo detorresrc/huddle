@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type FileDTO } from "@huddle/shared/events";
+import { MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type FileDTO, type MessageDTO } from "@huddle/shared/events";
+import { toPlainText } from "@/lib/format";
 import { readDraft, writeDraft } from "@/lib/drafts";
 import { formatSize, uploadFile } from "@/lib/upload";
 import { EmojiPicker } from "./emoji-picker";
 import { VoiceRecorder } from "./voice-recorder";
-import { CloseIcon, PaperclipIcon, SmileIcon } from "./icons";
+import { CloseIcon, PaperclipIcon, PollIcon, SmileIcon } from "./icons";
 
 type Person = { id: string; name: string };
 
@@ -30,6 +31,9 @@ export function Composer({
   mentionCandidates = [],
   draftKey,
   onBuzz,
+  quote,
+  onClearQuote,
+  onPoll,
 }: {
   channelId: string;
   placeholder: string;
@@ -40,6 +44,11 @@ export function Composer({
   draftKey?: string;
   /** Sends a Buzz; resolves with an error message, or undefined. Shows the Buzz button. */
   onBuzz?: () => Promise<string | undefined>;
+  /** The message being quoted in the next send, shown above the text box. */
+  quote?: MessageDTO | null;
+  onClearQuote?: () => void;
+  /** Opens the poll dialog. Shows the Poll button. */
+  onPoll?: () => void;
 }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string>();
@@ -66,6 +75,12 @@ export function Composer({
   useEffect(() => {
     if (draftKey && draftLoaded.current) writeDraft(draftKey, value);
   }, [draftKey, value]);
+
+  // Choosing "Quote reply" puts the cursor in the text box.
+  const quoteId = quote?.id;
+  useEffect(() => {
+    if (quoteId) textareaRef.current?.focus();
+  }, [quoteId]);
 
   /** Puts text at the cursor, as if typed. */
   function insertAtCursor(text: string) {
@@ -231,6 +246,15 @@ export function Composer({
           ))}
         </ul>
       )}
+      {quote && (
+        <div data-quote-draft className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-brand-500 bg-brand-50/70 px-3 py-1.5 text-sm dark:bg-brand-500/10">
+          <div className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold text-brand-700 dark:text-brand-500">Replying to {quote.authorName}</span>
+            <span className="line-clamp-1 text-foreground/80">{toPlainText(quote.body) || "Attachment"}</span>
+          </div>
+          <button type="button" onClick={onClearQuote} aria-label="Cancel quote" className="rounded p-0.5 opacity-60 hover:opacity-100"><CloseIcon size={14} /></button>
+        </div>
+      )}
       <input
         ref={fileInputRef}
         type="file"
@@ -282,6 +306,11 @@ export function Composer({
               return;
             }
           }
+          if (e.key === "Escape" && quote && onClearQuote) {
+            e.preventDefault();
+            onClearQuote();
+            return;
+          }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             void submit();
@@ -301,6 +330,17 @@ export function Composer({
           >
             <SmileIcon size={18} />
           </button>
+          {onPoll && (
+            <button
+              type="button"
+              aria-label="Create a poll"
+              title="Create a poll"
+              onClick={onPoll}
+              className="rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
+            >
+              <PollIcon size={18} />
+            </button>
+          )}
           {onBuzz && (
             <button
               type="button"

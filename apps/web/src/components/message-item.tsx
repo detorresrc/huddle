@@ -1,15 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { INLINE_AUDIO_TYPES, INLINE_IMAGE_TYPES, MAX_MESSAGE_LENGTH, REACTION_EMOJIS, type FileDTO, type MessageDTO } from "@huddle/shared/events";
 import { formatSize } from "@/lib/upload";
 import { EditedLabel } from "./edit-history";
 import { EmojiPicker } from "./emoji-picker";
 import { PhotoViewer } from "./photo-viewer";
 import { VoicePlayer } from "./voice-player";
+import { LinkPreviewCard, PollCard, QuoteBlock } from "./message-extras";
 import { FormattedBody } from "./formatted-body";
 import { AvatarWithPresence, StatusBadge } from "./presence-provider";
-import { BookmarkIcon, FileIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
+import { BookmarkIcon, ClockIcon, FileIcon, ForwardIcon, QuoteIcon, PencilIcon, PinIcon, ReplyIcon, SmileIcon, TrashIcon } from "./icons";
 
 function formatTime(iso: string) {
   return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -28,6 +29,9 @@ export function MessageItem({
   saved = false,
   onTogglePin,
   onToggleSave,
+  onQuote,
+  onForward,
+  onRemind,
 }: {
   message: MessageDTO;
   currentUserId: string;
@@ -46,6 +50,10 @@ export function MessageItem({
   saved?: boolean;
   onTogglePin?: (message: MessageDTO) => void;
   onToggleSave?: (message: MessageDTO) => void;
+  /** Reply in the conversation, quoting this message. */
+  onQuote?: (message: MessageDTO) => void;
+  onForward?: (message: MessageDTO) => void;
+  onRemind?: (message: MessageDTO) => void;
 }) {
   const [picker, setPicker] = useState(false);
   // The full emoji picker, opened from "More emoji" and anchored to the reaction button.
@@ -59,7 +67,13 @@ export function MessageItem({
 
   const mine = message.authorId === currentUserId;
   const isBuzz = message.kind === "buzz";
-  const canEdit = !!onEdit && mine && !message.deleted && !isBuzz;
+  const isPoll = message.kind === "poll" && !!message.poll;
+  const canEdit = !!onEdit && mine && !message.deleted && !isBuzz && !isPoll;
+  const moreActions = [
+    onQuote && !readOnly && !isBuzz && { label: "Quote reply", run: () => onQuote(message) },
+    onForward && message.kind === "text" && { label: "Forward", run: () => onForward(message) },
+    onRemind && { label: "Remind me", run: () => onRemind(message) },
+  ].filter((a): a is { label: string; run: () => void } => !!a);
   const canDelete = !!onDelete && !message.deleted && (mine || canModerate);
 
   function startEdit() {
@@ -122,6 +136,12 @@ export function MessageItem({
           </span>
         )}
       </div>
+      {message.forwardedFromName && (
+        <p className="mb-0.5 flex items-center gap-1 text-xs text-muted">
+          <ForwardIcon size={12} /> Forwarded from {message.forwardedFromName}
+        </p>
+      )}
+      {message.quote && <QuoteBlock quote={message.quote} />}
       {editing ? (
         <div className="mt-1 space-y-1">
           <textarea
@@ -158,10 +178,13 @@ export function MessageItem({
             <span className="font-extrabold tracking-wider text-amber-700 dark:text-amber-400">{message.body}</span>
             <span className="text-muted">{mine ? "You buzzed the conversation" : "buzzed you"}</span>
           </p>
+        ) : isPoll ? (
+          <PollCard message={message} currentUserId={currentUserId} canClose={mine || canModerate} readOnly={readOnly} />
         ) : (
           message.body && <FormattedBody body={message.body} />
         )
       )}
+      {message.linkPreview && !editing && <LinkPreviewCard preview={message.linkPreview} />}
       {message.files.length > 0 && <Attachments files={message.files} author={message.authorName} />}
 
       {(chips.length > 0 || message.replyCount > 0) && (
@@ -222,6 +245,7 @@ export function MessageItem({
         {canDelete && (
           <button aria-label="Delete message" onClick={() => onDelete!(message)} className="rounded p-1 text-red-600 hover:bg-red-500/10"><TrashIcon /></button>
         )}
+        {moreActions.length > 0 && <MoreActions actions={moreActions} />}
       </div>}
 
       {picker && (
@@ -320,6 +344,60 @@ function Attachments({ files, author }: { files: FileDTO[]; author: string }) {
       )}
       {viewing !== null && (
         <PhotoViewer photos={photos.map((p) => ({ ...p, caption: `From ${author}` }))} start={viewing} onClose={() => setViewing(null)} />
+      )}
+    </div>
+  );
+}
+
+/** The "⋯" button on a message, with less common actions in a small menu. */
+function MoreActions({ actions }: { actions: { label: string; run: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button
+        aria-label="More actions"
+        title="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="rounded p-1 hover:bg-black/10 dark:hover:bg-white/10"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="12" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="19" cy="12" r="1.8" />
+        </svg>
+      </button>
+      {open && (
+        <ul role="menu" className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-lg border border-black/10 bg-background py-1 shadow-lg dark:border-white/20">
+          {actions.map((a) => (
+            <li key={a.label} role="none">
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  a.run();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                {a.label === "Remind me" ? <ClockIcon size={14} /> : a.label === "Forward" ? <ForwardIcon size={14} /> : <QuoteIcon size={14} />}
+                {a.label}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

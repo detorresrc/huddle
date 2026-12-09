@@ -2,7 +2,9 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { canAccessChannel, channelMembers, notifications } from "@huddle/db";
+import { canAccessChannel, channelMembers, channels, notifications } from "@huddle/db";
+import { channelTopic } from "@huddle/shared/events";
+import { publish } from "@/lib/realtime";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
@@ -10,13 +12,19 @@ import { requireUser } from "@/lib/session";
 export async function markChannelRead(channelId: string) {
   const user = await requireUser();
   if (!z.uuid().safeParse(channelId).success || !(await canAccessChannel(db, user.id, channelId))) return;
+  const now = new Date();
   await db
     .insert(channelMembers)
-    .values({ channelId, userId: user.id, lastReadAt: new Date() })
+    .values({ channelId, userId: user.id, lastReadAt: now })
     .onConflictDoUpdate({
       target: [channelMembers.channelId, channelMembers.userId],
-      set: { lastReadAt: new Date() },
+      set: { lastReadAt: now },
     });
+  // One-to-one DMs show "Seen" to the other person.
+  const [ch] = await db.select({ type: channels.type, name: channels.name }).from(channels).where(eq(channels.id, channelId)).limit(1);
+  if (ch?.type === "dm" && !ch.name.startsWith("gdm_")) {
+    await publish(channelTopic(channelId), { type: "message.read", userId: user.id, at: now.toISOString() });
+  }
 }
 
 export async function markAllActivityRead() {

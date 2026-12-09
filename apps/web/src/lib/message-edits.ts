@@ -5,6 +5,8 @@ import { channelTopic, MAX_MESSAGE_LENGTH, type MessageDTO } from "@huddle/share
 import { db } from "./db";
 import { getMessageDTO } from "./messages";
 import { publish } from "./realtime";
+import { ensureLinkPreview } from "./link-preview";
+import { firstLink, previewableUrl } from "./link-preview-parse";
 import { removeFile } from "./storage";
 
 type EditResult = { message?: MessageDTO; error?: string };
@@ -44,6 +46,7 @@ export async function editMessageBody(userId: string, channelId: string, message
   if (!msg) return { error: "This message no longer exists" };
   if (msg.authorId !== userId) return { error: "You can only edit your own messages" };
   if (msg.kind === "buzz") return { error: "A buzz can't be edited" };
+  if (msg.kind === "poll") return { error: "A poll can't be edited. Delete it and make a new one." };
 
   const text = body.trim();
   if (text.length > MAX_MESSAGE_LENGTH) return { error: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters)` };
@@ -57,10 +60,20 @@ export async function editMessageBody(userId: string, channelId: string, message
   await db.transaction(async (tx) => {
     // Keep the text being replaced, so people can see what changed.
     await tx.insert(messageEdits).values({ messageId, body: msg.body, editedAt: now });
-    await tx.update(messages).set({ body: text, editedAt: now }).where(eq(messages.id, messageId));
+    const link = firstLink(text);
+    await tx.update(messages).set({ body: text, editedAt: now, previewUrl: link ? previewableUrl(link) : null }).where(eq(messages.id, messageId));
   });
   const message = (await getMessageDTO(messageId))!;
   await publish(channelTopic(channelId), { type: "message.updated", message });
+  const url = message.linkPreview ? null : (await db.select({ u: messages.previewUrl }).from(messages).where(eq(messages.id, messageId)))[0]?.u;
+  if (url) {
+    void ensureLinkPreview(url)
+      .then(async (ok) => {
+        const updated = ok ? await getMessageDTO(messageId) : null;
+        if (updated) await publish(channelTopic(channelId), { type: "message.updated", message: updated });
+      })
+      .catch((err) => console.error("link preview failed", err));
+  }
   return { message };
 }
 

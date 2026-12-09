@@ -219,8 +219,14 @@ export const messages = pgTable(
     threadRootId: uuid("thread_root_id"),
     /** Set when the message was posted inside a meeting's chat. */
     meetingId: uuid("meeting_id"),
-    /** "text" for ordinary messages; "buzz" for a Buzz (shakes everyone's screen). */
-    kind: text("kind").$type<"text" | "buzz">().notNull().default("text"),
+    /** "text" for ordinary messages; "buzz" for a Buzz (shakes everyone's screen); "poll" for a poll. */
+    kind: text("kind").$type<"text" | "buzz" | "poll">().notNull().default("text"),
+    /** A reply that quotes another message in the same channel. */
+    quotedMessageId: uuid("quoted_message_id"),
+    /** Set on a forwarded copy: who wrote the original. The original itself may be in a channel the reader can't see. */
+    forwardedFromName: text("forwarded_from_name"),
+    /** The first link in the message, for its preview card. */
+    previewUrl: text("preview_url"),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -252,6 +258,64 @@ export const messageEdits = pgTable(
   },
   (t) => [index("message_edits_message_idx").on(t.messageId, t.editedAt)],
 );
+
+/** A poll: the question is the message body. Options keep their ids when votes come in. */
+export const polls = pgTable("polls", {
+  messageId: uuid("message_id")
+    .primaryKey()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  options: jsonb("options").$type<{ id: string; text: string }[]>().notNull(),
+  multiple: boolean("multiple").notNull().default(false),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+});
+
+export const pollVotes = pgTable(
+  "poll_votes",
+  {
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => polls.messageId, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    optionId: text("option_id").notNull(),
+    votedAt: timestamp("voted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId, t.optionId] })],
+);
+
+/** "Remind me about this message" for one person. */
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    remindAt: timestamp("remind_at", { withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("reminders_user_idx").on(t.userId, t.remindAt),
+    index("reminders_due_idx").on(t.remindAt).where(sql`sent_at is null`),
+  ],
+);
+
+/** Fetched link previews, shared by every message with the same link. */
+export const linkPreviews = pgTable("link_previews", {
+  url: text("url").primaryKey(),
+  /** False when the page couldn't be read or had nothing to show; it isn't tried again for a while. */
+  ok: boolean("ok").notNull(),
+  title: text("title"),
+  description: text("description"),
+  imageUrl: text("image_url"),
+  siteName: text("site_name"),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Messages pinned to their channel. Anyone who can post in the channel can pin and unpin. */
 export const pinnedMessages = pgTable(
@@ -427,6 +491,7 @@ export const notificationType = pgEnum("notification_type", [
   "meeting_starting",
   "meeting_updated",
   "meeting_cancelled",
+  "reminder",
 ]);
 
 export const notifications = pgTable(

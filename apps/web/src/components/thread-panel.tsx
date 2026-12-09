@@ -25,6 +25,8 @@ export function ThreadPanel({
   savedIds,
   onToggleSave,
   onTogglePin,
+  onForward,
+  onRemind,
   draftKey,
 }: {
   channelId: string;
@@ -46,6 +48,8 @@ export function ThreadPanel({
   savedIds: ReadonlySet<string>;
   onToggleSave: (message: MessageDTO) => void;
   onTogglePin?: (message: MessageDTO) => void;
+  onForward?: (message: MessageDTO) => void;
+  onRemind?: (message: MessageDTO) => void;
   draftKey?: string;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
@@ -70,7 +74,7 @@ export function ThreadPanel({
       <ul ref={listRef} className="flex-1 space-y-1 overflow-y-auto p-2">
         {loading && messages.length === 0 && <li className="p-3 text-sm opacity-60">Loading…</li>}
         {messages.map((m) => (
-          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={readOnly ? undefined : onEdit} onDelete={readOnly ? undefined : onDelete} canModerate={canModerate} readOnly={readOnly} highlighted={m.id === highlightId} saved={savedIds.has(m.id)} onToggleSave={onToggleSave} onTogglePin={onTogglePin} />
+          <MessageItem key={m.id} message={m} currentUserId={currentUserId} onReact={onReact} onEdit={readOnly ? undefined : onEdit} onDelete={readOnly ? undefined : onDelete} canModerate={canModerate} readOnly={readOnly} highlighted={m.id === highlightId} saved={savedIds.has(m.id)} onToggleSave={onToggleSave} onTogglePin={onTogglePin} onForward={onForward} onRemind={onRemind} />
         ))}
         <div ref={endRef} />
       </ul>
