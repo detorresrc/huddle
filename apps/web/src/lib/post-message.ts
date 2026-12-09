@@ -1,9 +1,11 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { files, messages } from "@huddle/db";
+import { files, messages, polls } from "@huddle/db";
 import { channelTopic, MAX_ATTACHMENTS, MAX_MESSAGE_LENGTH, type MessageDTO } from "@huddle/shared/events";
 import { db } from "./db";
 import { getMessageDTO } from "./messages";
+import { ensureLinkPreview } from "./link-preview";
+import { firstLink, previewableUrl } from "./link-preview-parse";
 import { notifyNewMessage } from "./notify";
 import { publish } from "./realtime";
 
@@ -19,10 +21,17 @@ export async function postMessage(
   body: string,
   threadRootId?: string | null,
   fileIds: string[] = [],
-  kind: "text" | "buzz" = "text",
+  kind: "text" | "buzz" | "poll" = "text",
+  extra: {
+    quotedMessageId?: string | null;
+    forwardedFromName?: string | null;
+    poll?: { options: { id: string; text: string }[]; multiple: boolean };
+    /** Files already stored for this message by the caller (forwarding copies them). */
+    preparedFiles?: (typeof files.$inferInsert)[];
+  } = {},
 ): Promise<PostResult> {
   const text = body.trim();
-  if (!text && fileIds.length === 0) return { error: "Message is empty" };
+  if (!text && fileIds.length === 0 && !extra.preparedFiles?.length) return { error: "Message is empty" };
   if (fileIds.length > MAX_ATTACHMENTS) return { error: `You can attach up to ${MAX_ATTACHMENTS} files` };
   if (text.length > MAX_MESSAGE_LENGTH) return { error: `Message is too long (max ${MAX_MESSAGE_LENGTH} characters)` };
 
@@ -58,11 +67,37 @@ export async function postMessage(
     if (owned.length !== new Set(fileIds).size) return { error: "An attachment could not be found. Please upload it again." };
   }
 
+  if (extra.quotedMessageId) {
+    // A quote must point at a live message in the same channel.
+    const [q] = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.id, extra.quotedMessageId), eq(messages.channelId, channelId), isNull(messages.deletedAt)))
+      .limit(1);
+    if (!q) return { error: "The message you're replying to no longer exists" };
+  }
+
+  const link = kind === "text" ? firstLink(text) : null;
+  const previewUrl = link ? previewableUrl(link) : null;
+
   const row = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(messages)
-      .values({ channelId, authorId: userId, body: text, threadRootId: threadRootId ?? null, kind })
+      .values({
+        channelId,
+        authorId: userId,
+        body: text,
+        threadRootId: threadRootId ?? null,
+        kind,
+        quotedMessageId: extra.quotedMessageId ?? null,
+        forwardedFromName: extra.forwardedFromName ?? null,
+        previewUrl,
+      })
       .returning({ id: messages.id });
+    if (extra.poll) await tx.insert(polls).values({ messageId: created.id, options: extra.poll.options, multiple: extra.poll.multiple });
+    if (extra.preparedFiles?.length) {
+      await tx.insert(files).values(extra.preparedFiles.map((f) => ({ ...f, messageId: created.id, channelId })));
+    }
     if (fileIds.length > 0) {
       await tx
         .update(files)
@@ -85,5 +120,15 @@ export async function postMessage(
   await publish(channelTopic(channelId), { type: "message.created", message, rootReplyCount });
   // Fan out notifications in the background; the sender does not wait for them.
   void notifyNewMessage(message);
+  // Fetch the link preview in the background too, then update the message for everyone.
+  if (previewUrl) {
+    void ensureLinkPreview(previewUrl)
+      .then(async (ok) => {
+        if (!ok) return;
+        const updated = await getMessageDTO(row.id);
+        if (updated) await publish(channelTopic(channelId), { type: "message.updated", message: updated });
+      })
+      .catch((err) => console.error("link preview failed", err));
+  }
   return { message, rootReplyCount };
 }

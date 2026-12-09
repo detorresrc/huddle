@@ -19,6 +19,7 @@ import {
   toggleSaved,
 } from "@/app/chat-actions";
 import { startMeeting } from "@/app/meeting-actions";
+import { ForwardDialog, PollDialog, RemindDialog } from "./chat-dialogs";
 import { Composer } from "./composer";
 import { FormattedInline } from "./formatted-body";
 import { draftKey } from "@/lib/drafts";
@@ -56,6 +57,7 @@ export function ChatView({
   initialSavedIds = [],
   unread = null,
   initialMuted = false,
+  initialPartnerReadAt,
 }: {
   channelId: string;
   /** Heading content, e.g. a channel icon and name, or a person's name. */
@@ -83,6 +85,11 @@ export function ChatView({
   /** The first message the person hasn't read yet, when the page was opened. */
   unread?: { firstId: string; count: number } | null;
   initialMuted?: boolean;
+  /**
+   * One-to-one DMs only: when the other person last read the conversation, for "Seen".
+   * Leave undefined in channels and group DMs.
+   */
+  initialPartnerReadAt?: string | null;
 }) {
   const pathname = usePathname();
   const { subscribe, send, status, connectionId } = useRealtime();
@@ -105,6 +112,12 @@ export function ChatView({
   const [jumpDismissed, setJumpDismissed] = useState(false);
   // True when the first unread message is above what's on screen, or not loaded at all.
   const [unreadAbove, setUnreadAbove] = useState(() => !!unread && !initialMessages.some((m) => m.id === unread.firstId));
+  const [quote, setQuote] = useState<MessageDTO | null>(null);
+  const [forwarding, setForwarding] = useState<MessageDTO | null>(null);
+  const [reminding, setReminding] = useState<MessageDTO | null>(null);
+  const [pollOpen, setPollOpen] = useState(false);
+  const [partnerReadAt, setPartnerReadAt] = useState(initialPartnerReadAt);
+  const slug = pathname.split("/")[2] ?? "";
 
   const listRef = useRef<HTMLUListElement>(null);
   // When opening on a highlighted message, stay there instead of jumping to the newest.
@@ -185,6 +198,8 @@ export function ChatView({
         setPinVersion((v) => v + 1);
       } else if (event.type === "message.deleted") {
         applyDeleted(event.messageId, event.threadRootId, event.rootReplyCount);
+      } else if (event.type === "message.read") {
+        if (event.userId !== currentUser.id) setPartnerReadAt((prev) => (prev === undefined ? prev : !prev || event.at > prev ? event.at : prev));
       } else if (event.type === "typing") {
         setTyping((t) => ({
           ...t,
@@ -192,7 +207,7 @@ export function ChatView({
         }));
       }
     });
-  }, [channelId, subscribe, applyMessage, applyReactions, applyUpdated, applyDeleted]);
+  }, [channelId, subscribe, applyMessage, applyReactions, applyUpdated, applyDeleted, currentUser.id]);
 
   // Saving is per person; other tabs of the same person follow along.
   useEffect(
@@ -305,8 +320,9 @@ export function ChatView({
 
   async function handleSend(body: string, fileIds: string[]) {
     stickToBottom.current = true;
-    const res = await sendMessage(channelId, body, null, fileIds);
+    const res = await sendMessage(channelId, body, null, fileIds, quote?.id ?? null);
     if (res.error) return res.error;
+    setQuote(null);
     if (hasNewerRef.current) await jumpToLatest().catch(() => {});
     else if (res.message) applyMessage(res.message, res.rootReplyCount);
   }
@@ -416,6 +432,9 @@ export function ChatView({
       .filter((t) => t.threadRootId === rootId)
       .map((t) => t.name);
   const mainTyping = typingIn(null);
+  // "Seen" goes under my latest message once the other person has read past it.
+  const lastMine = partnerReadAt ? messages.findLast((m) => m.authorId === currentUser.id && !m.deleted) : undefined;
+  const seenId = lastMine && partnerReadAt && partnerReadAt >= lastMine.createdAt ? lastMine.id : null;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -528,7 +547,15 @@ export function ChatView({
               saved={savedIds.has(m.id)}
               onToggleSave={handleToggleSave}
               onTogglePin={readOnly ? undefined : handleTogglePin}
+              onQuote={readOnly ? undefined : setQuote}
+              onForward={setForwarding}
+              onRemind={setReminding}
             />
+            {m.id === seenId && (
+              <li data-seen className="-mt-1 px-3 pb-1 text-right text-xs text-muted" title={new Date(partnerReadAt!).toLocaleString()} suppressHydrationWarning>
+                Seen
+              </li>
+            )}
             </MessageWithDivider>
           ))}
           {hasNewer && (
@@ -555,6 +582,9 @@ export function ChatView({
             onSend={handleSend}
             mentionCandidates={mentionCandidates}
             draftKey={draftKey(currentUser.id, channelId)}
+            quote={quote}
+            onClearQuote={() => setQuote(null)}
+            onPoll={() => setPollOpen(true)}
             onBuzz={async () => {
               stickToBottom.current = true;
               const res = await sendBuzz(channelId);
@@ -580,6 +610,8 @@ export function ChatView({
           savedIds={savedIds}
           onToggleSave={handleToggleSave}
           onTogglePin={readOnly ? undefined : handleTogglePin}
+          onForward={setForwarding}
+          onRemind={setReminding}
           onClose={() => setThread(null)}
           onReact={handleReact}
           onEdit={handleEdit}
@@ -591,6 +623,9 @@ export function ChatView({
           onTyping={() => send({ type: "typing", topic: channelTopic(channelId), threadRootId: thread.root.id })}
         />
       )}
+      {pollOpen && <PollDialog channelId={channelId} onClose={() => setPollOpen(false)} />}
+      {forwarding && <ForwardDialog slug={slug} message={forwarding} onClose={() => setForwarding(null)} />}
+      {reminding && <RemindDialog message={reminding} onClose={() => setReminding(null)} />}
     </div>
   );
 }

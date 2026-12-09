@@ -6,13 +6,15 @@ import { z } from "zod";
 import { savedMessages } from "@huddle/db";
 import { userTopic } from "@huddle/shared/events";
 import { Avatar } from "@/components/avatar";
-import { ChannelIcon } from "@/components/icons";
+import { cancelReminder } from "@/app/extra-actions";
+import { ChannelIcon, ClockIcon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
 import { listDms } from "@/lib/channels";
 import { db } from "@/lib/db";
 import { toPlainText } from "@/lib/format";
 import { listSaved } from "@/lib/pins";
 import { publish } from "@/lib/realtime";
+import { upcomingReminders } from "@/lib/reminders-list";
 import { getMembership, requireUser } from "@/lib/session";
 
 async function unsave(slug: string, messageId: string) {
@@ -24,13 +26,23 @@ async function unsave(slug: string, messageId: string) {
   revalidatePath(`/t/${slug}/saved`);
 }
 
+async function cancel(slug: string, id: string) {
+  "use server";
+  await cancelReminder(id);
+  revalidatePath(`/t/${slug}/saved`);
+}
+
 export default async function SavedPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const user = await requireUser();
   const membership = await getMembership(user.id, slug);
   if (!membership) notFound();
 
-  const [items, dms] = await Promise.all([listSaved(user.id, membership.team.id), listDms(membership.team.id, user.id)]);
+  const [items, dms, reminders] = await Promise.all([
+    listSaved(user.id, membership.team.id),
+    listDms(membership.team.id, user.id),
+    upcomingReminders(membership.team.id, user.id),
+  ]);
   const dmNames = new Map(dms.map((d) => [d.id, d.partnerName]));
 
   return (
@@ -38,7 +50,31 @@ export default async function SavedPage({ params }: { params: Promise<{ slug: st
       <header className="border-b border-black/10 px-3 py-2 sm:px-4 sm:py-3 dark:border-white/15">
         <h1 className="font-semibold">Saved</h1>
       </header>
-      <ul aria-label="Saved messages" className="flex-1 space-y-1 overflow-y-auto p-2">
+      <div className="flex-1 overflow-y-auto">
+      {reminders.length > 0 && (
+        <section aria-labelledby="reminders-heading" className="border-b border-black/10 p-2 dark:border-white/15">
+          <h2 id="reminders-heading" className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted">Upcoming reminders</h2>
+          <ul aria-label="Upcoming reminders" className="space-y-1">
+            {reminders.map((r) => (
+              <li key={r.id} className="relative rounded-lg hover:bg-black/5 dark:hover:bg-white/10">
+                <Link href={`/t/${slug}/c/${r.channelId}?m=${r.messageId}`} className="flex items-start gap-3 px-3 py-2 pr-20">
+                  <ClockIcon size={16} className="mt-0.5 shrink-0 text-brand-600" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-brand-700 dark:text-brand-500">
+                      <LocalTime iso={r.remindAt.toISOString()} options={{ weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }} />
+                    </p>
+                    <p className="line-clamp-2 break-words text-sm">{toPlainText(r.body) || "A message with attachments"}</p>
+                  </div>
+                </Link>
+                <form action={cancel.bind(null, slug, r.id)} className="absolute right-3 top-2">
+                  <button className="text-xs underline opacity-70 hover:opacity-100">Cancel</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <ul aria-label="Saved messages" className="space-y-1 p-2">
         {items.length === 0 && (
           <li className="p-6 text-center text-sm opacity-60">
             Nothing saved yet. Use the bookmark button on a message to keep it here. Only you can see what you save.
@@ -75,6 +111,7 @@ export default async function SavedPage({ params }: { params: Promise<{ slug: st
           );
         })}
       </ul>
+      </div>
     </>
   );
 }

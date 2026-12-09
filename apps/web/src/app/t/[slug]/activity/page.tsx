@@ -9,6 +9,7 @@ import { getMembership, requireUser } from "@/lib/session";
 
 type Data = {
   channelId?: string;
+  messageId?: string;
   meetingId?: string;
   title?: string;
   occurrence?: string;
@@ -22,6 +23,7 @@ type Data = {
 function describe(type: string, d: Data) {
   const where = d.channelName ? `in #${d.channelName}` : "in a direct message";
   if (type === "mention") return `${d.authorName} mentioned you ${where}`;
+  if (type === "reminder") return `Reminder: ${d.authorName}'s message ${where}`;
   if (type === "thread_reply") return `${d.authorName} replied to your message ${where}`;
   if (type === "meeting_invite") return `${d.authorName} invited you to ${d.title}`;
   if (type === "meeting_updated") return `${d.authorName} updated ${d.title}`;
@@ -58,7 +60,9 @@ export default async function ActivityPage({ params }: { params: Promise<{ slug:
         {items.length === 0 && <li className="p-6 text-center text-sm opacity-60">Nothing yet. Mentions, replies and reactions show up here.</li>}
         {items.map((n) => {
           const d = n.data as unknown as Data;
-          const href = d.meetingId ? `/t/${slug}/calendar/${d.meetingId}` : `/t/${slug}/c/${d.channelId}`;
+          const href = d.meetingId
+            ? `/t/${slug}/calendar/${d.meetingId}`
+            : `/t/${slug}/c/${d.channelId}${d.messageId ? `?m=${d.messageId}` : ""}`;
           return (
             <li key={n.id}>
               <Link

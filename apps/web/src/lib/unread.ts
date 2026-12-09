@@ -87,3 +87,15 @@ export async function myTeamsWithUnread(userId: string) {
   `);
   return [...rows];
 }
+
+/** One-to-one DMs: when the other person last read the conversation (for "Seen"). */
+export async function partnerReadAt(channelId: string, userId: string): Promise<string | null> {
+  const rows = await db.execute<{ last_read_at: Date | null }>(sql`
+    select cm.last_read_at from channels c
+    join channel_members cm on cm.channel_id = c.id and cm.user_id <> ${userId}
+    where c.id = ${channelId} and c.type = 'dm' and c.name not like 'gdm\_%'
+    limit 1
+  `);
+  const at = [...rows][0]?.last_read_at;
+  return at ? new Date(at).toISOString() : null;
+}

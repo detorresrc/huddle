@@ -1,8 +1,10 @@
 import "server-only";
 import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { messages, pinnedMessages, reactions, user } from "@huddle/db";
-import type { FileDTO, MessageDTO, ReactionSummary } from "@huddle/shared/events";
+import { files as filesTable, linkPreviews, messages, pinnedMessages, pollVotes, polls, reactions, user } from "@huddle/db";
+import type { FileDTO, LinkPreviewDTO, MessageDTO, PollDTO, ReactionSummary } from "@huddle/shared/events";
+import { toPlainText } from "./format";
+import { describeAttachments } from "./describe-files";
 import { filesForMessages, toFileDTO } from "./files";
 import { db } from "./db";
 
@@ -15,7 +17,10 @@ type Row = {
   authorName: string;
   authorImage: string | null;
   body: string;
-  kind: "text" | "buzz";
+  kind: "text" | "buzz" | "poll";
+  quotedMessageId: string | null;
+  forwardedFromName: string | null;
+  previewUrl: string | null;
   createdAt: Date;
   threadRootId: string | null;
   editedAt: Date | null;
@@ -50,6 +55,62 @@ async function pinsFor(ids: string[]): Promise<Map<string, NonNullable<MessageDT
   return map;
 }
 
+const QUOTE_PREVIEW = 160;
+
+async function quotesFor(rows: Row[]) {
+  const ids = [...new Set(rows.map((r) => r.quotedMessageId).filter((x): x is string => !!x))];
+  const map = new Map<string, NonNullable<MessageDTO["quote"]>>();
+  if (ids.length === 0) return map;
+  const found = await db
+    .select({ id: messages.id, body: messages.body, deletedAt: messages.deletedAt, authorName: user.name, kind: messages.kind })
+    .from(messages)
+    .innerJoin(user, eq(user.id, messages.authorId))
+    .where(inArray(messages.id, ids));
+  const files = await db.select({ messageId: filesTable.messageId, mimeType: filesTable.mimeType, durationMs: filesTable.durationMs, name: filesTable.name }).from(filesTable).where(inArray(filesTable.messageId, ids));
+  for (const q of found) {
+    const attached = files.filter((f) => f.messageId === q.id);
+    const text = toPlainText(q.body).replace(/\s+/g, " ").trim();
+    const preview = q.deletedAt ? "" : text ? (text.length > QUOTE_PREVIEW ? `${text.slice(0, QUOTE_PREVIEW)}…` : text) : attached.length ? describeAttachments(attached) : "";
+    map.set(q.id, { id: q.id, authorName: q.authorName, preview, deleted: !!q.deletedAt });
+  }
+  // Quoted messages that no longer exist at all.
+  for (const id of ids) if (!map.has(id)) map.set(id, { id, authorName: "", preview: "", deleted: true });
+  return map;
+}
+
+async function pollsFor(ids: string[]) {
+  const map = new Map<string, PollDTO>();
+  if (ids.length === 0) return map;
+  const rows = await db.select().from(polls).where(inArray(polls.messageId, ids));
+  if (rows.length === 0) return map;
+  const votes = await db
+    .select({ messageId: pollVotes.messageId, userId: pollVotes.userId, optionId: pollVotes.optionId })
+    .from(pollVotes)
+    .where(inArray(pollVotes.messageId, rows.map((r) => r.messageId)))
+    .orderBy(asc(pollVotes.votedAt));
+  for (const p of rows) {
+    map.set(p.messageId, {
+      multiple: p.multiple,
+      closed: !!p.closedAt,
+      options: p.options.map((o) => ({
+        ...o,
+        voters: votes.filter((v) => v.messageId === p.messageId && v.optionId === o.id).map((v) => v.userId),
+      })),
+    });
+  }
+  return map;
+}
+
+async function previewsFor(urls: string[]) {
+  const map = new Map<string, LinkPreviewDTO>();
+  if (urls.length === 0) return map;
+  const rows = await db.select().from(linkPreviews).where(and(inArray(linkPreviews.url, [...new Set(urls)]), eq(linkPreviews.ok, true)));
+  for (const r of rows) {
+    if (r.title) map.set(r.url, { url: r.url, title: r.title, description: r.description, imageUrl: r.imageUrl, siteName: r.siteName });
+  }
+  return map;
+}
+
 async function replyCounts(ids: string[]): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   if (ids.length === 0) return map;
@@ -64,7 +125,15 @@ async function replyCounts(ids: string[]): Promise<Map<string, number>> {
 
 async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
   const ids = rows.map((r) => r.id);
-  const [rx, counts, fileRows, pins] = await Promise.all([reactionsFor(ids), replyCounts(ids), filesForMessages(ids), pinsFor(ids)]);
+  const [rx, counts, fileRows, pins, quotes, pollMap, previews] = await Promise.all([
+    reactionsFor(ids),
+    replyCounts(ids),
+    filesForMessages(ids),
+    pinsFor(ids),
+    quotesFor(rows),
+    pollsFor(rows.filter((r) => r.kind === "poll").map((r) => r.id)),
+    previewsFor(rows.map((r) => r.previewUrl).filter((u): u is string => !!u)),
+  ]);
   const filesByMessage = new Map<string, FileDTO[]>();
   for (const f of fileRows) {
     if (!f.messageId) continue;
@@ -89,6 +158,10 @@ async function toDTOs(rows: Row[]): Promise<MessageDTO[]> {
     deleted: !!r.deletedAt,
     pin: r.deletedAt ? null : (pins.get(r.id) ?? null),
     kind: r.kind,
+    quote: !r.deletedAt && r.quotedMessageId ? (quotes.get(r.quotedMessageId) ?? null) : null,
+    forwardedFromName: r.forwardedFromName,
+    linkPreview: !r.deletedAt && r.previewUrl ? (previews.get(r.previewUrl) ?? null) : null,
+    poll: r.deletedAt ? null : (pollMap.get(r.id) ?? null),
     ...(r.deletedAt ? { body: "" } : {}),
   }));
 }
@@ -101,6 +174,9 @@ const columns = {
   authorImage: user.image,
   body: messages.body,
   kind: messages.kind,
+  quotedMessageId: messages.quotedMessageId,
+  forwardedFromName: messages.forwardedFromName,
+  previewUrl: messages.previewUrl,
   createdAt: messages.createdAt,
   threadRootId: messages.threadRootId,
   editedAt: messages.editedAt,

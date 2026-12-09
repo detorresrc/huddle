@@ -106,6 +106,10 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+### Upgrading to the polls, quote reply and reminders release
+
+Adds one migration (`0013`: polls, quotes, reminders and link previews). Run the normal update. Link previews make the server fetch the linked web pages, so the VPS needs outbound HTTP/HTTPS access; it never fetches private or internal addresses.
+
 ### Upgrading to the app, photos and voice messages release
 
 Adds one migration (thumbnail, photo size and voice length columns). Run the normal update. Thumbnails for existing photos are made the first time each is viewed. To use **Add to Home Screen** on iPhone, open the site in Safari over HTTPS (the normal setup).

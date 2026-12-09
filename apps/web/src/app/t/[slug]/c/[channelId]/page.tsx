@@ -10,7 +10,7 @@ import { getDmTitle, listAddableMembers, listChannelMembers, listTeamMembers } f
 import { db } from "@/lib/db";
 import { listChannelMessages, listMessagesAround } from "@/lib/messages";
 import { savedIdsInChannel } from "@/lib/pins";
-import { channelReadState } from "@/lib/unread";
+import { channelReadState, partnerReadAt } from "@/lib/unread";
 import { getChannelInTeam, getMembership, requireUser } from "@/lib/session";
 
 export default async function ChannelPage({
@@ -40,6 +40,7 @@ export default async function ChannelPage({
   const canManage = channel.createdBy === user.id || isTeamAdmin;
   const archived = !!channel.archivedAt;
   const isGroupDm = channel.type === "dm" && channel.name.startsWith("gdm_");
+  const partnerRead = channel.type === "dm" && !isGroupDm ? await partnerReadAt(channel.id, user.id) : undefined;
 
   let label: React.ReactNode = (
     <>
@@ -105,6 +106,7 @@ export default async function ChannelPage({
       initialSavedIds={savedIds}
       unread={around ? null : readState.unread}
       initialMuted={readState.muted}
+      initialPartnerReadAt={partnerRead}
     />
   );
 }
