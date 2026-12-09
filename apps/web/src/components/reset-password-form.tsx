@@ -30,8 +30,8 @@ export function ResetPasswordForm({ token }: { token: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-xl border border-black/10 p-6 dark:border-white/15">
-      <h1 className="text-xl font-semibold">Choose a new password</h1>
+    <form onSubmit={onSubmit} className="auth-card">
+      <h1>Choose a new password</h1>
       <input name="password" type="password" required minLength={8} placeholder="New password (min 8 characters)" autoComplete="new-password" className="input" />
       <input name="confirm" type="password" required minLength={8} placeholder="Repeat new password" autoComplete="new-password" className="input" />
       {error && (

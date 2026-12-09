@@ -3,11 +3,28 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* Page backdrop behind cards (teams, sign-in) and secondary text and borders. */
+  --surface: #f6f7f9;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+}
+
+/* Brand: indigo. Used for primary actions, focus rings and the logo. */
+@theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-900: #312e81;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -16,6 +33,9 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --surface: #111214;
+    --muted: #9ca3af;
+    --line: #26282c;
   }
 }
 
@@ -27,10 +47,30 @@ body {
 
 @layer components {
   .input {
-    @apply w-full rounded-lg border border-black/15 bg-transparent px-3 py-2 text-base outline-none sm:text-sm focus:border-blue-500 dark:border-white/20;
+    @apply w-full rounded-lg border border-black/15 bg-background px-3 py-2 text-base shadow-xs outline-none transition-colors placeholder:text-muted/80 sm:text-sm dark:border-white/15;
+    @apply focus:border-brand-500 focus:ring-3 focus:ring-brand-500/20;
   }
   .btn-primary {
-    @apply rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors;
+    @apply hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-black/10 bg-background px-4 py-2 text-sm font-medium shadow-xs transition-colors;
+    @apply hover:bg-black/[0.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-50 dark:border-white/15 dark:hover:bg-white/5;
+  }
+  /* A raised panel on the surface backdrop. */
+  .card {
+    @apply rounded-2xl border border-line bg-background shadow-[0_1px_2px_rgb(16_24_40/0.04),0_1px_3px_rgb(16_24_40/0.06)];
+  }
+  /* Forms inside the sign-in frame (no border of their own). */
+  .auth-card {
+    @apply w-full max-w-sm space-y-5;
+  }
+  .auth-card h1 {
+    @apply text-2xl font-semibold tracking-tight;
+  }
+  .text-link {
+    @apply font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-500;
   }
 }
 

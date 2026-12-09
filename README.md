@@ -88,6 +88,10 @@ Taken in a headless browser with no camera or microphone, so the call shows plac
 
 ![Saved messages, private to you.](docs/screenshots/20-saved-messages.png)
 
+**Your teams.**
+
+![Your teams.](docs/screenshots/21-teams.png)
+
 **Sign in.**
 
 ![Sign in.](docs/screenshots/01-login.png)

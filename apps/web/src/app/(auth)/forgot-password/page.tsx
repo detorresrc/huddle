@@ -1,9 +1,10 @@
 import { ForgotPasswordForm } from "@/components/forgot-password-form";
+import { AuthShell } from "@/components/auth-shell";
 
 export default function ForgotPasswordPage() {
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
+    <AuthShell>
       <ForgotPasswordForm />
-    </main>
+    </AuthShell>
   );
 }

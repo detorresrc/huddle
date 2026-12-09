@@ -28,9 +28,9 @@ export function TwoFactorStep({ onDone, onCancel }: { onDone: () => void; onCanc
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4 rounded-xl border border-black/10 p-6 dark:border-white/15">
-      <h1 className="text-xl font-semibold">Two-factor authentication</h1>
-      <p className="text-sm opacity-80">
+    <form onSubmit={onSubmit} className="auth-card">
+      <h1>Two-factor authentication</h1>
+      <p className="text-sm text-muted">
         {useBackup ? "Enter one of your backup codes." : "Enter the 6-digit code from your authenticator app."}
       </p>
       <input
@@ -50,10 +50,10 @@ export function TwoFactorStep({ onDone, onCancel }: { onDone: () => void; onCanc
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <button disabled={pending} className="btn-primary w-full">{pending ? "Checking…" : "Verify"}</button>
       <div className="flex justify-between text-sm">
-        <button type="button" onClick={() => { setUseBackup((b) => !b); setError(undefined); }} className="underline opacity-70">
+        <button type="button" onClick={() => { setUseBackup((b) => !b); setError(undefined); }} className="text-link">
           {useBackup ? "Use authenticator app" : "Use a backup code"}
         </button>
-        <button type="button" onClick={onCancel} className="underline opacity-70">Cancel</button>
+        <button type="button" onClick={onCancel} className="text-link">Cancel</button>
       </div>
     </form>
   );

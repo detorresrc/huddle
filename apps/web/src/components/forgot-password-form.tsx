@@ -22,21 +22,21 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <div className="w-full max-w-sm space-y-4 rounded-xl border border-black/10 p-6 dark:border-white/15">
-      <h1 className="text-xl font-semibold">Reset your password</h1>
+    <div className="auth-card">
+      <h1>Reset your password</h1>
       {sent ? (
         <p role="status" className="text-sm">
           If an account uses that email, a reset link is on its way. It works for one hour.
         </p>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">
-          <p className="text-sm opacity-70">Enter your account email and we&apos;ll send you a link to choose a new password.</p>
+          <p className="text-sm text-muted">Enter your account email and we&apos;ll send you a link to choose a new password.</p>
           <input name="email" type="email" required placeholder="Email" autoComplete="email" className="input" />
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <button disabled={pending} className="btn-primary w-full">{pending ? "Sending…" : "Send reset link"}</button>
         </form>
       )}
-      <p className="text-sm opacity-70"><Link className="underline" href="/login">Back to sign in</Link></p>
+      <p className="text-sm text-muted"><Link className="text-link" href="/login">Back to sign in</Link></p>
     </div>
   );
 }
