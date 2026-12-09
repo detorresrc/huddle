@@ -16,6 +16,7 @@ export const LIMITS = {
   create: { max: 10, windowMs: 60 * 60_000 }, // teams and channels
   search: { max: 30, windowMs: 60_000 },
   realtime: { max: 30, windowMs: 60_000 }, // WebSocket tickets (reconnect loops)
+  buzz: { max: 1, windowMs: 30_000 }, // per person per conversation (key includes the channel)
 } satisfies Record<string, Limit>;
 
 export type LimitName = keyof typeof LIMITS;

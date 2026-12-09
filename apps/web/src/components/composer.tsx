@@ -28,6 +28,7 @@ export function Composer({
   onTyping,
   mentionCandidates = [],
   draftKey,
+  onBuzz,
 }: {
   channelId: string;
   placeholder: string;
@@ -36,6 +37,8 @@ export function Composer({
   mentionCandidates?: Person[];
   /** Where to keep the unsent text (see lib/drafts). No drafts without it. */
   draftKey?: string;
+  /** Sends a Buzz; resolves with an error message, or undefined. Shows the Buzz button. */
+  onBuzz?: () => Promise<string | undefined>;
 }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string>();
@@ -115,8 +118,23 @@ export function Composer({
     textareaRef.current?.focus();
   }
 
+  async function buzz() {
+    if (!onBuzz || sending) return;
+    setSending(true);
+    setError(undefined);
+    const err = await onBuzz();
+    setSending(false);
+    if (err) setError(err);
+    return err;
+  }
+
   async function submit() {
     const body = value.trim();
+    // "/buzz" on its own line works like the button.
+    if (onBuzz && body.toLowerCase() === "/buzz" && ready.length === 0) {
+      if (!(await buzz())) setValue("");
+      return;
+    }
     if ((!body && ready.length === 0) || sending || uploading) return;
     setSending(true);
     setError(undefined);
@@ -247,6 +265,19 @@ export function Composer({
           >
             <SmileIcon size={18} />
           </button>
+          {onBuzz && (
+            <button
+              type="button"
+              aria-label="Buzz"
+              title="Buzz! Shake everyone's screen in this conversation"
+              disabled={sending}
+              onClick={() => void buzz()}
+              className="flex items-center gap-1 rounded px-1.5 py-1 font-semibold text-amber-600 opacity-80 hover:bg-amber-500/10 hover:opacity-100 disabled:opacity-40 dark:text-amber-400"
+            >
+              <span aria-hidden="true">📳</span>
+              <span className="text-xs tracking-wide">BUZZ</span>
+            </button>
+          )}
           {emojiAnchor && (
             <EmojiPicker anchor={emojiAnchor} label="Insert emoji" onPick={insertAtCursor} onClose={() => setEmojiAnchor(null)} />
           )}

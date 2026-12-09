@@ -30,6 +30,8 @@ export interface MessageDTO {
   deleted: boolean;
   /** Set when the message is pinned to its channel. `byName` is null if that account was deleted. */
   pin: { byName: string | null; at: string } | null;
+  /** "buzz": a Buzz, shown as "BUZZ!!!" and not editable. */
+  kind: "text" | "buzz";
 }
 
 /** A person's status and do-not-disturb, as shown to their teams. */
@@ -60,6 +62,10 @@ export type ChannelEvent =
       authorName: string;
       preview: string;
       mention: boolean;
+      /** A Buzz this person should feel (shake and sound). Not sent when they muted the conversation or paused notifications. */
+      buzz?: boolean;
+      /** Where it happened, e.g. "#general" or "a direct message". */
+      where?: string;
     }
   /** Sent on `user:<id>`: the activity feed changed; `unread` is the new unread count. */
   | { type: "notification.created"; unread: number }
@@ -92,6 +98,9 @@ export const presenceTopic = (teamId: string) => `presence:${teamId}`;
 export const REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀", "🙏"] as const;
 export const MAX_MESSAGE_LENGTH = 4000;
 export const MAX_STATUS_LENGTH = 100;
+export const BUZZ_TEXT = "BUZZ!!!";
+/** Seconds before the same person can buzz the same conversation again. */
+export const BUZZ_COOLDOWN_SECONDS = 30;
 export const MAX_ATTACHMENTS = 10;
 export const MAX_PINS_PER_CHANNEL = 50;
 export const MAX_SAVED_PER_USER = 500;

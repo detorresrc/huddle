@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, ne } from "drizzle-orm";
-import { channelMembers, channels, messages, notifications, teamMembers, teams, user } from "@huddle/db";
-import { userTopic, type MessageDTO } from "@huddle/shared/events";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { channelMembers, channels, messages, notifications, teamMembers, teams, user, userPreferences } from "@huddle/db";
+import { BUZZ_TEXT, userTopic, type MessageDTO } from "@huddle/shared/events";
 import { db } from "./db";
 import { sendPush } from "./push";
 import { publish } from "./realtime";
@@ -73,6 +73,11 @@ export async function notifyNewMessage(message: MessageDTO) {
     }
     audience = audience.filter((id) => id !== message.authorId);
     if (audience.length === 0) return;
+
+    if (message.kind === "buzz") {
+      await notifyBuzz(message, channel, team.slug, audience);
+      return;
+    }
 
     // Only people who can see the channel can be notified about it.
     const mentioned = new Set(findMentions(message.body, teamPeople.filter((p) => audience.includes(p.id))));
@@ -178,4 +183,55 @@ export async function notifyReaction(args: {
   } catch (err) {
     console.error("notify reaction error", err);
   }
+}
+
+/**
+ * A Buzz reaches everyone in the conversation: the sidebar counts it, and people who haven't
+ * muted the conversation or paused notifications feel it (shake and sound) and get a push.
+ */
+async function notifyBuzz(
+  message: MessageDTO,
+  channel: { id: string; name: string; type: string },
+  teamSlug: string,
+  audience: string[],
+) {
+  const where = channel.type === "dm" ? "a direct message" : `#${channel.name}`;
+  const prefs = await db
+    .select({ userId: channelMembers.userId, muted: channelMembers.muted })
+    .from(channelMembers)
+    .where(eq(channelMembers.channelId, channel.id));
+  const muted = new Set(prefs.filter((p) => p.muted).map((p) => p.userId));
+  const now = new Date();
+  const paused = new Set(
+    (
+      await db
+        .select({ userId: userPreferences.userId, dndUntil: userPreferences.dndUntil })
+        .from(userPreferences)
+        .where(inArray(userPreferences.userId, audience))
+    )
+      .filter((p) => p.dndUntil && p.dndUntil > now)
+      .map((p) => p.userId),
+  );
+  const feel = audience.filter((id) => !muted.has(id) && !paused.has(id));
+  const quiet = audience.filter((id) => !feel.includes(id));
+  const base = {
+    type: "message.notify" as const,
+    channelId: channel.id,
+    authorId: message.authorId,
+    authorName: message.authorName,
+    preview: BUZZ_TEXT,
+    mention: false,
+    where,
+  };
+  await Promise.all([
+    feel.length ? publish(feel.map(userTopic), { ...base, buzz: true }) : undefined,
+    quiet.length ? publish(quiet.map(userTopic), base) : undefined,
+  ]);
+  // sendPush itself skips quiet hours.
+  await sendPush(feel, {
+    title: `${message.authorName} buzzed you`,
+    body: `${BUZZ_TEXT} in ${where}`,
+    url: `/t/${teamSlug}/c/${channel.id}`,
+    tag: `buzz-${channel.id}`,
+  });
 }

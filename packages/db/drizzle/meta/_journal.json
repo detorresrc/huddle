@@ -78,6 +78,13 @@
       "when": 1796711305163,
       "tag": "0010_edits_status_dnd",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796782662603,
+      "tag": "0011_message_kind",
+      "breakpoints": true
     }
   ]
 }

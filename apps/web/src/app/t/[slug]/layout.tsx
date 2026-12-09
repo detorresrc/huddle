@@ -15,6 +15,7 @@ import { UnreadProvider } from "@/components/unread-provider";
 import { Avatar } from "@/components/avatar";
 import { DmStarter } from "@/components/dm-starter";
 import { SidebarSync } from "@/components/sidebar-sync";
+import { BuzzListener } from "@/components/buzz-listener";
 import { listArchivedChannels, listDms, listSidebarChannels, listTeamMembers } from "@/lib/channels";
 import { getMembership, requireUser } from "@/lib/session";
 import { getUnreadActivityCount, getUnreadCounts } from "@/lib/unread";
@@ -47,6 +48,7 @@ export default async function TeamLayout({
   return (
     <RealtimeProvider>
       <SidebarSync userId={user.id} />
+      <BuzzListener userId={user.id} slug={slug} />
       <PresenceProvider teamId={team.id} initialStatuses={statuses}>
       <UnreadProvider userId={user.id} initialCounts={counts} initialActivity={activity}>
     <MobileShell

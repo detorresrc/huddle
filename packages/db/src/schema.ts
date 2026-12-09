@@ -219,6 +219,8 @@ export const messages = pgTable(
     threadRootId: uuid("thread_root_id"),
     /** Set when the message was posted inside a meeting's chat. */
     meetingId: uuid("meeting_id"),
+    /** "text" for ordinary messages; "buzz" for a Buzz (shakes everyone's screen). */
+    kind: text("kind").$type<"text" | "buzz">().notNull().default("text"),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAt(),

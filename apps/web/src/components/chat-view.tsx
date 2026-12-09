@@ -11,6 +11,7 @@ import {
   loadNewerMessages,
   loadOlderMessages,
   loadThread,
+  sendBuzz,
   sendMessage,
   setChannelMuted,
   togglePin,
@@ -542,6 +543,13 @@ export function ChatView({
             onSend={handleSend}
             mentionCandidates={mentionCandidates}
             draftKey={draftKey(currentUser.id, channelId)}
+            onBuzz={async () => {
+              stickToBottom.current = true;
+              const res = await sendBuzz(channelId);
+              if (res.error) return res.error;
+              if (hasNewerRef.current) await jumpToLatest().catch(() => {});
+              else if (res.message) applyMessage(res.message);
+            }}
             onTyping={() => send({ type: "typing", topic: channelTopic(channelId) })}
           />
         )}
