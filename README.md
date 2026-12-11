@@ -6,7 +6,7 @@ Teams-style chat and video meetings. npm workspaces monorepo.
 - `apps/realtime`: Node WebSocket gateway (`ws`) for chat, reactions, typing, notifications
 - `packages/shared`: event types and the WebSocket ticket helper shared by web and realtime
 - `packages/db`: Drizzle schema and migrations (Postgres)
-- `deploy/`: Dockerfile, production Compose stack (see `deploy/README.md`), dev Compose file
+- `deploy/`: Dockerfile, production Compose stack and `deploy.sh` (see `deploy/README.md`), dev Compose file
 
 ## Screenshots
 
@@ -131,7 +131,7 @@ LIVEKIT_SERVER_BIN=/path/to/livekit-server E2E_DATABASE_URL=… npm run test:e2e
 
 The browser tests start their own web server (port 3100), realtime gateway (port 4101) and a local mail catcher (`e2e/smtp-sink.mjs`, ports 2598–2599), sign up fresh users on each run, and cover formatting, channel settings, search (including private-channel access), online status, pins, saved messages, mention emails, the waiting room, a call on a phone (Chromium's fake camera and microphone) and the phone layout. CI downloads LiveKit for the call tests; without `LIVEKIT_SERVER_BIN` they are skipped. The mention-email test waits about a minute and a half.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: lint, type checks and unit tests, a build with no database (like the Docker build), the browser tests against Postgres 17, and a build of the three Docker images.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: lint, type checks and unit tests, a build with no database (like the Docker build), the browser tests against Postgres 17, and a build of the three Docker images. When CI passes on `main`, `.github/workflows/deploy.yml` deploys it to the server over SSH (setup in `deploy/README.md`, "Automatic deploys").
 
 ## Notes
 

@@ -1,0 +1,70 @@
+name: Deploy
+
+# Deploys main to the server after CI passes on it. Can also be started by hand
+# (Actions -> Deploy -> Run workflow) to redeploy main.
+# Setup: deploy/README.md, "Automatic deploys".
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Never deploy two commits at once. A deploy waits for the one before it instead of
+# cancelling it halfway through a build or migration.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+# The job only connects to the server; it needs no access to the repository.
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy to the server
+    # Only pushes to main in this repository whose CI passed (not pull requests from a
+    # fork's branch that happens to be called main), or a manual run on main.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::error::Set the DEPLOY_SSH_KEY secret and the DEPLOY_KNOWN_HOSTS variable in the production environment (see deploy/README.md)."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USER_NAME: ${{ vars.DEPLOY_USER }}
+          PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$USER_NAME" ]; then
+            echo "::error::Set the DEPLOY_HOST and DEPLOY_USER variables in the production environment."
+            exit 1
+          fi
+          echo "Deploying $COMMIT to $HOST"
+          # The key can only run deploy/deploy.sh on the server; this is its argument.
+          ssh -i ~/.ssh/deploy_key -p "$PORT" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
+            "$USER_NAME@$HOST" "deploy $COMMIT"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
