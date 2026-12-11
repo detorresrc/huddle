@@ -106,6 +106,44 @@ dc up -d --build
 
 The `migrate` service applies pending database migrations before the app and gateway start. Check it with `dc logs migrate`; it should end with `Migrations applied`.
 
+`deploy/deploy.sh` does the same with checks: it moves `main` forward only (never discards edits made on the server), rebuilds, removes old images, and waits until `/api/health` is up. Run it by hand with `deploy/deploy.sh`, or let GitHub Actions run it.
+
+### Automatic deploys (GitHub Actions)
+
+`.github/workflows/deploy.yml` deploys every update to `main` once CI has passed on it. It connects over SSH with a key that can run only `deploy/deploy.sh`, so a leaked key can't open a shell on the server. Deploys run one at a time; if one fails, the site keeps running the previous version unless a migration failed (the log shows which).
+
+One-time setup, after this workflow is on `main`:
+
+1. **On the server**, get the script, then make a key that may only deploy. The `cat` and `echo` lines print values for step 2.
+   ```sh
+   cd ~/huddle-app && git pull
+   ssh-keygen -t ed25519 -N "" -C github-actions-deploy -f ~/huddle-deploy-key
+   echo "restrict,command=\"$HOME/huddle-app/deploy/deploy.sh\" $(cat ~/huddle-deploy-key.pub)" >> ~/.ssh/authorized_keys
+   cat ~/huddle-deploy-key                                                          # -> DEPLOY_SSH_KEY
+   echo "$(curl -4 -s ifconfig.me) $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"  # -> DEPLOY_KNOWN_HOSTS
+   rm ~/huddle-deploy-key ~/huddle-deploy-key.pub
+   ```
+2. **On GitHub**: the repository's **Settings → Environments → New environment**, named `production`.
+   - Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`.
+   - **Environment secret** `DEPLOY_SSH_KEY`: the whole private key from step 1, including the `BEGIN` and `END` lines.
+   - **Environment variables**:
+
+     | Name | Value |
+     |---|---|
+     | `DEPLOY_HOST` | The server's public IP address (not the domain: through Cloudflare's proxy, SSH can't connect) |
+     | `DEPLOY_USER` | The SSH user, e.g. `ubuntu` |
+     | `DEPLOY_KNOWN_HOSTS` | The line the last `echo` printed, e.g. `54.254.218.41 ssh-ed25519 AAAA…` |
+     | `DEPLOY_PORT` | Only if SSH isn't on port 22 |
+   - Optional: **Required reviewers** makes each deploy wait for your approval.
+3. **Lightsail**: in the instance's **Networking** tab, the SSH (22) rule must allow **Any IPv4 address**. GitHub's servers connect from changing addresses, so "Restrict to Lightsail browser SSH" blocks deploys. Attach a **static IP** if the instance doesn't have one; otherwise the address changes when it restarts and deploys stop.
+4. **Test it**: on GitHub, **Actions → Deploy → Run workflow** (branch `main`). The log ends with `==> Deployed <commit>`.
+
+Good to know:
+- **The server must stay on `main` with no edits to tracked files.** If you change a tracked file on the server (for example the Caddyfile), deploys stop with a message until you undo it (`git checkout -- <file>`) or commit the change on GitHub instead. `deploy/.env` isn't tracked, so editing it is fine.
+- **Builds run on the server** and use most of its CPU for a few minutes, which can make calls stutter. Merge outside meeting times.
+- **To roll back**, revert the pull request on GitHub; the revert deploys like any other change. Database migrations aren't undone.
+- **To pause deploys**, disable the workflow under **Actions → Deploy → ⋯ → Disable workflow**.
+
 ### Upgrading to the availability and out of office release
 
 Adds two migrations (`0014`, `0015`). Run the normal update. Anyone who had paused notifications keeps them paused, now as Do not disturb until the same time. People who are idle for 5 minutes now show as Away.
